@@ -13,14 +13,24 @@ import org.telegram.ui.Components.UniversalFragment;
 import java.util.ArrayList;
 
 /**
- * Settings › Agent progress (docs/relay-agent-progress.md §5): an agent's progress post is one line (what it is doing
- * now; after the answer the summary «✓ 14 шагов · 2 мин») that expands into every step. The person chooses whether the
- * steps stay after the answer and whether the expanded list shows the model's reasoning. A change applies to posts
- * mapped or edited after it (iOS re-renders the newest messages; here the chat's next load).
+ * Settings › Agent progress (experimental; docs/relay-agent-progress.md §5 and "0.25.4"): an agent's progress post is
+ * one line (what it is doing now; after the answer the summary «✓ 14 шагов · 2 мин») that expands into every step. For
+ * a playtest the person chooses a live summary (off, rules only, rules + the model) and its cadence, the reasoning
+ * (hidden, short, full), what happens after the answer and whether the expanded list shows technical details. What
+ * the plugin reads rides on the person's next post to a bot; the rest applies to posts mapped or edited after it.
  */
 public class RelayAgentProgressActivity extends UniversalFragment {
-    private static final int ID_KEEP = 1;
-    private static final int ID_REASONING = 2;
+    private static final int ID_SUMMARY_OFF = 10;
+    private static final int ID_SUMMARY_RULES = 11;
+    private static final int ID_SUMMARY_LLM = 12;
+    private static final int ID_CADENCE_5 = 20;
+    private static final int ID_CADENCE_10 = 21;
+    private static final int ID_REASONING_HIDDEN = 30;
+    private static final int ID_REASONING_SHORT = 31;
+    private static final int ID_REASONING_FULL = 32;
+    private static final int ID_AFTER_COLLAPSE = 40;
+    private static final int ID_AFTER_REMOVE = 41;
+    private static final int ID_DETAILS = 50;
 
     static boolean russian() {
         java.util.Locale locale = LocaleController.getInstance().getCurrentLocale();
@@ -29,7 +39,7 @@ public class RelayAgentProgressActivity extends UniversalFragment {
 
     /** The Settings row's title. */
     public static String title() {
-        return russian() ? "Ход работы агентов" : "Agent progress";
+        return russian() ? "Ход работы агентов (эксперимент)" : "Agent progress (experimental)";
     }
 
     @Override
@@ -64,23 +74,54 @@ public class RelayAgentProgressActivity extends UniversalFragment {
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         boolean ru = russian();
-        items.add(UItem.asCheck(ID_KEEP, ru ? "Оставлять шаги после ответа" : "Keep steps after the answer").setChecked(RelayAgentProgressPrefs.keepAfterAnswer()));
+        String summary = RelayAgentProgressPrefs.liveSummary();
+        items.add(UItem.asHeader(ru ? "Краткая сводка на ходу" : "Live summary"));
+        items.add(UItem.asRadio(ID_SUMMARY_OFF, ru ? "Выключена" : "Off").setChecked("off".equals(summary)));
+        items.add(UItem.asRadio(ID_SUMMARY_RULES, ru ? "Только правила" : "Rules only").setChecked("rules".equals(summary)));
+        items.add(UItem.asRadio(ID_SUMMARY_LLM, ru ? "Правила + модель" : "Rules + LLM fallback").setChecked("llm".equals(summary)));
         items.add(UItem.asShadow(ru
-                ? "Пока агент работает, в чате видна одна строка: что он делает сейчас. Нажмите на неё, чтобы увидеть все шаги. После ответа строка сворачивается в итог («✓ 14 шагов · 2 мин»); если выключить, шаги удаляются с этого устройства."
-                : "While an agent works, the chat shows one line: what it is doing now. Tap it to see every step. After the answer the line collapses to a summary (“✓ 14 steps · 2 min”); turn this off to remove the steps from this device instead."));
-        items.add(UItem.asCheck(ID_REASONING, ru ? "Показывать рассуждения" : "Show reasoning").setChecked(RelayAgentProgressPrefs.showReasoning()));
-        items.add(UItem.asShadow(ru ? "В развёрнутом списке шагов — ещё и рассуждения модели, если агент их присылает."
-                : "The expanded list of steps also shows the model's reasoning, when the agent sends it."));
+                ? "Каждые несколько секунд строка агента говорит простыми словами, что он делает сейчас. «Правила» бесплатны и мгновенны; «Правила + модель» спрашивают модель бота, когда правила не уверены. Меняется со следующего сообщения боту."
+                : "Every few seconds the agent's line says in plain words what it is doing. Rules are free and instant; Rules + LLM asks the bot's model when the rules are unsure. Applies from your next message to a bot."));
+        if (!"off".equals(summary)) {
+            int cadence = RelayAgentProgressPrefs.cadence();
+            items.add(UItem.asHeader(ru ? "Как часто" : "Summary cadence"));
+            items.add(UItem.asRadio(ID_CADENCE_5, ru ? "Каждые 5 с" : "Every 5 s").setChecked(cadence == 5));
+            items.add(UItem.asRadio(ID_CADENCE_10, ru ? "Каждые 10 с" : "Every 10 s").setChecked(cadence == 10));
+            items.add(UItem.asShadow(null));
+        }
+        String reasoning = RelayAgentProgressPrefs.reasoningMode();
+        items.add(UItem.asHeader(ru ? "Рассуждения" : "Reasoning"));
+        items.add(UItem.asRadio(ID_REASONING_HIDDEN, ru ? "Скрыты" : "Hidden").setChecked("hidden".equals(reasoning)));
+        items.add(UItem.asRadio(ID_REASONING_SHORT, ru ? "Кратко" : "Short").setChecked("short".equals(reasoning)));
+        items.add(UItem.asRadio(ID_REASONING_FULL, ru ? "Полностью" : "Full").setChecked("full".equals(reasoning)));
+        items.add(UItem.asShadow(ru ? "Рассуждения модели в развёрнутом списке шагов, если бот их присылает: по одной фразе или целиком."
+                : "The model's reasoning in the expanded list of steps, when the bot sends it: a sentence each, or all of it."));
+        boolean keep = RelayAgentProgressPrefs.keepAfterAnswer();
+        items.add(UItem.asHeader(ru ? "После ответа" : "After the answer"));
+        items.add(UItem.asRadio(ID_AFTER_COLLAPSE, ru ? "Свернуть в «✓ N шагов · M мин»" : "Collapse to “✓ N steps · M min”").setChecked(keep));
+        items.add(UItem.asRadio(ID_AFTER_REMOVE, ru ? "Убрать" : "Remove").setChecked(!keep));
+        items.add(UItem.asShadow(ru ? "Пока агент работает, в чате видна одна строка; нажмите на неё, чтобы увидеть все шаги."
+                : "While an agent works, the chat shows one line; tap it to see every step."));
+        items.add(UItem.asCheck(ID_DETAILS, ru ? "Технические детали" : "Technical details").setChecked(RelayAgentProgressPrefs.showDetails()));
+        items.add(UItem.asShadow(ru ? "Под каждым шагом в развёрнутом списке — инструмент и его параметры."
+                : "Under each step in the expanded list: the tool and its arguments."));
     }
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
-        if (item.id == ID_KEEP) {
-            RelayAgentProgressPrefs.setKeepAfterAnswer(!RelayAgentProgressPrefs.keepAfterAnswer());
-        } else if (item.id == ID_REASONING) {
-            RelayAgentProgressPrefs.setShowReasoning(!RelayAgentProgressPrefs.showReasoning());
-        } else {
-            return;
+        switch (item.id) {
+            case ID_SUMMARY_OFF: RelayAgentProgressPrefs.setLiveSummary("off"); break;
+            case ID_SUMMARY_RULES: RelayAgentProgressPrefs.setLiveSummary("rules"); break;
+            case ID_SUMMARY_LLM: RelayAgentProgressPrefs.setLiveSummary("llm"); break;
+            case ID_CADENCE_5: RelayAgentProgressPrefs.setCadence(5); break;
+            case ID_CADENCE_10: RelayAgentProgressPrefs.setCadence(10); break;
+            case ID_REASONING_HIDDEN: RelayAgentProgressPrefs.setReasoningMode("hidden"); break;
+            case ID_REASONING_SHORT: RelayAgentProgressPrefs.setReasoningMode("short"); break;
+            case ID_REASONING_FULL: RelayAgentProgressPrefs.setReasoningMode("full"); break;
+            case ID_AFTER_COLLAPSE: RelayAgentProgressPrefs.setKeepAfterAnswer(true); break;
+            case ID_AFTER_REMOVE: RelayAgentProgressPrefs.setKeepAfterAnswer(false); break;
+            case ID_DETAILS: RelayAgentProgressPrefs.setShowDetails(!RelayAgentProgressPrefs.showDetails()); break;
+            default: return;
         }
         if (listView != null && listView.adapter != null) listView.adapter.update(true);
     }

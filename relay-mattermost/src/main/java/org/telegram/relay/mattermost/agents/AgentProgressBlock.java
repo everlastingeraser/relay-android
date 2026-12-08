@@ -72,6 +72,9 @@ public final class AgentProgressBlock {
         public final List<Step> steps = new ArrayList<>();
         public final List<double[]> reasoningTimes = new ArrayList<>();
         public final List<String> reasoning = new ArrayList<>();
+        /** Live summaries (0.25.4, the person's opt-in): "icon text" lines and their times. */
+        public final List<String> summaries = new ArrayList<>();
+        public final List<double[]> summaryTimes = new ArrayList<>();
         public int dropped;
 
         public boolean isFinished() {
@@ -83,10 +86,20 @@ public final class AgentProgressBlock {
     public static final class Settings {
         public final boolean showReasoning;
         public final Boolean keepAfterAnswer;
+        /** Each step's technical line in the expanded history. */
+        public final boolean showDetails;
+        /** The live summaries between the steps in the expanded history. */
+        public final boolean showSummaries;
 
         public Settings(boolean showReasoning, Boolean keepAfterAnswer) {
+            this(showReasoning, keepAfterAnswer, true, false);
+        }
+
+        public Settings(boolean showReasoning, Boolean keepAfterAnswer, boolean showDetails, boolean showSummaries) {
             this.showReasoning = showReasoning;
             this.keepAfterAnswer = keepAfterAnswer;
+            this.showDetails = showDetails;
+            this.showSummaries = showSummaries;
         }
     }
 
@@ -186,6 +199,24 @@ public final class AgentProgressBlock {
                 props.reasoningTimes.add(new double[] {t != null ? t : 0});
             }
         }
+        JsonElement summaries = object.get("summaries");
+        if (summaries != null && summaries.isJsonArray()) {
+            JsonArray array = summaries.getAsJsonArray();
+            for (int i = Math.max(0, array.size() - MAX_REASONING); i < array.size(); i++) {
+                if (!array.get(i).isJsonObject()) {
+                    continue;
+                }
+                JsonObject entry = array.get(i).getAsJsonObject();
+                String text = string(entry, "text", 120);
+                if (text == null) {
+                    continue;
+                }
+                String icon = string(entry, "icon", 8);
+                Double t = number(entry, "t");
+                props.summaries.add((icon != null ? icon : "💭") + " " + text);
+                props.summaryTimes.add(new double[] {t != null ? t : 0});
+            }
+        }
         Double dropped = number(object, "dropped");
         props.dropped = dropped != null ? Math.max(0, dropped.intValue()) : 0;
         if (props.steps.isEmpty() && props.currentText == null) {
@@ -275,19 +306,40 @@ public final class AgentProgressBlock {
         if (props.dropped > 0) {
             appendLine(text, entities, "ru".equals(props.lang) ? "… ещё " + props.dropped + " раньше" : "… " + props.dropped + " earlier", true);
         }
+        boolean showDetails = settings == null || settings.showDetails;
+        // Reasoning and live summaries, in time order, before the step after them (a stable merge: equal times keep
+        // reasoning first, as iOS does).
+        List<double[]> noteTimes = new ArrayList<>();
+        List<String> notes = new ArrayList<>();
+        if (showReasoning) {
+            for (int i = 0; i < props.reasoning.size(); i++) {
+                noteTimes.add(props.reasoningTimes.get(i));
+                notes.add("🧠 " + props.reasoning.get(i));
+            }
+        }
+        if (settings != null && settings.showSummaries) {
+            for (int i = 0; i < props.summaries.size(); i++) {
+                int at = noteTimes.size();
+                while (at > 0 && noteTimes.get(at - 1)[0] > props.summaryTimes.get(i)[0]) {
+                    at--;
+                }
+                noteTimes.add(at, props.summaryTimes.get(i));
+                notes.add(at, props.summaries.get(i));
+            }
+        }
         int r = 0;
         for (Step step : props.steps) {
-            while (showReasoning && r < props.reasoning.size() && props.reasoningTimes.get(r)[0] <= step.t) {
-                appendLine(text, entities, "🧠 " + props.reasoning.get(r), true);
+            while (r < notes.size() && noteTimes.get(r)[0] <= step.t) {
+                appendLine(text, entities, notes.get(r), true);
                 r++;
             }
             appendLine(text, entities, step.icon + " " + step.text + (step.count > 1 ? " ×" + step.count : "") + (step.error ? " ⚠︎" : ""), false);
-            if (step.detail != null) {
+            if (showDetails && step.detail != null) {
                 appendLine(text, entities, step.detail, true);
             }
         }
-        while (showReasoning && r < props.reasoning.size()) {
-            appendLine(text, entities, "🧠 " + props.reasoning.get(r), true);
+        while (r < notes.size()) {
+            appendLine(text, entities, notes.get(r), true);
             r++;
         }
         entities.add(0, TextEntity.collapsedQuote(0, text.length(), 1));
