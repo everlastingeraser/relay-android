@@ -420,8 +420,8 @@ public final class AgentBar extends LinearLayout {
     }
 
     /**
-     * Touch and hold: the bot's code permission here (a permission, not a status: docs/relay-browser-v2.md, 1.2), Stop
-     * while ■ is hidden, Stop and Forget Permission for an always-allowed bot. False when there is nothing to offer.
+     * Touch and hold: Stop while ■ is hidden, Stop and Forget Permission for an always-allowed bot, and the bot's code
+     * permission here (a permission, not a status: docs/relay-browser-v2.md, 1.2). False when there is nothing to offer.
      */
     public boolean showHoldMenu() {
         final List<String> titles = new ArrayList<String>();
@@ -437,15 +437,6 @@ public final class AgentBar extends LinearLayout {
                 }
             });
         }
-        if (codeLine != null) {
-            titles.add(codeLine);
-            destructive.add(false);
-            picks.add(new Runnable() {
-                @Override
-                public void run() {
-                }
-            });
-        }
         if (forgettable) {
             titles.add(strings.stopAndForget());
             destructive.add(true);
@@ -453,6 +444,16 @@ public final class AgentBar extends LinearLayout {
                 @Override
                 public void run() {
                     listener.onStop(true);
+                }
+            });
+        }
+        // The permission line last: an item to read, not to pick (the actions come first, under the finger).
+        if (codeLine != null) {
+            titles.add(codeLine);
+            destructive.add(false);
+            picks.add(new Runnable() {
+                @Override
+                public void run() {
                 }
             });
         }

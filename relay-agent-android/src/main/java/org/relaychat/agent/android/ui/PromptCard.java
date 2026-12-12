@@ -109,7 +109,7 @@ public final class PromptCard extends LinearLayout {
                 public void onClick(View v) {
                     boolean open = detail.getVisibility() != VISIBLE;
                     detail.setVisibility(open ? VISIBLE : GONE);
-                    more.setText(open ? "Less" : "More");
+                    more.setText(open ? lessTitle : moreTitle);
                 }
             });
             LayoutParams lp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
@@ -256,6 +256,16 @@ public final class PromptCard extends LinearLayout {
     }
 
     /** A new subtitle (parallel tasks: a permission card names every site waiting on it). */
+    private String moreTitle = "More";
+    private String lessTitle = "Less";
+
+    /** "More" / "Less" in the conversation's language (docs/relay-browser-v2.md, D1). */
+    public void setMoreTitles(String moreText, String lessText) {
+        moreTitle = moreText;
+        lessTitle = lessText;
+        more.setText(detail.getVisibility() == VISIBLE ? lessTitle : moreTitle);
+    }
+
     public void setSubtitle(String subtitle) {
         detailText = subtitle;
         if (subtitleView != null) subtitleView.setText(subtitle);

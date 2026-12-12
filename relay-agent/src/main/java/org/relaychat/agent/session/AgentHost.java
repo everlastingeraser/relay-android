@@ -399,6 +399,12 @@ public final class AgentHost {
          * to phone, Keep on phone, Stop. {@code host} is its site; {@code page} is null.
          */
         public boolean cloud;
+        /** The task's language (docs/relay-browser-v2.md, D1): the pill's, the list's and the menus' words. */
+        public AgentLanguage lang = AgentLanguage.EN;
+
+        public AgentStrings strings() {
+            return new AgentStrings(lang);
+        }
 
         public Presence(String state, String botName, String host, String activity, String attention, boolean awake,
                         boolean personHasPage, boolean forgettable, BrowserPage page) {
@@ -427,7 +433,7 @@ public final class AgentHost {
             StringBuilder b = new StringBuilder();
             for (Presence p : tasks) {
                 b.append(p.key).append('|').append(p.state).append('|').append(p.who()).append('|').append(p.host).append('|').append(p.activity)
-                        .append('|').append(p.attention).append('|').append(p.awake).append('|').append(p.personHasPage).append('|').append(p.cloud).append('\n');
+                        .append('|').append(p.attention).append('|').append(p.awake).append('|').append(p.personHasPage).append('|').append(p.cloud).append('|').append(p.lang).append('\n');
             }
             return b.toString();
         }
@@ -457,7 +463,7 @@ public final class AgentHost {
                     && (attention == null ? p.attention == null : attention.equals(p.attention)) && awake == p.awake
                     && personHasPage == p.personHasPage && forgettable == p.forgettable
                     && (page == null ? p.page == null : page.equals(p.page))
-                    && key.equals(p.key) && title.equals(p.title) && cloud == p.cloud
+                    && key.equals(p.key) && title.equals(p.title) && cloud == p.cloud && lang == p.lang
                     && (notice == null ? p.notice == null : notice.equals(p.notice)) && tasksSignature().equals(p.tasksSignature());
         }
 
@@ -540,6 +546,26 @@ public final class AgentHost {
          */
         default ConsentPrompt askConsentCard(String botName, String host, String detail, ConsentListener listener) {
             return askConsent(botName, detail, listener);
+        }
+
+        /** The permission card in the conversation's language (docs/relay-browser-v2.md, D1). */
+        default ConsentPrompt askConsentCard(String botName, String host, String detail, AgentLanguage language, ConsentListener listener) {
+            return askConsentCard(botName, host, detail, listener);
+        }
+
+        /** The permission sheet in the conversation's language. */
+        default ConsentPrompt askConsent(String botName, String detail, AgentLanguage language, ConsentListener listener) {
+            return askConsent(botName, detail, listener);
+        }
+
+        /** The code card in the language of the bot's purpose (else the task's). */
+        default EvalPrompt askEvalCard(String botName, String origin, String purpose, String code, String world, AgentLanguage language, EvalListener listener) {
+            return askEvalCard(botName, origin, purpose, code, world, listener);
+        }
+
+        /** The code sheet in the language of the bot's purpose (else the task's). */
+        default EvalPrompt askEval(String botName, String origin, String purpose, String code, String world, AgentLanguage language, EvalListener listener) {
+            return askEval(botName, origin, purpose, code, world, listener);
         }
 
         /** Offscreen (§5.5): the code question as a card whose Review… opens the code sheet. */

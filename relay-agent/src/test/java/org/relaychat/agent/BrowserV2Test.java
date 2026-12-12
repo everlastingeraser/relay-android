@@ -96,6 +96,38 @@ public class BrowserV2Test {
     }
 
     @Test
+    public void theQuestionsAreAskedInTheConversationsLanguage() {
+        FakePlugin plugin = new FakePlugin();
+        final Fakes.Device a = device(plugin);
+        a.openPage();
+        // The permission: the task latched Russian from the plugin's lang before it asked.
+        run(plugin, "snapshot", "{\"lang\":\"ru\"}");
+        assertEquals(AgentLanguage.RU, a.ui.askedLanguage);
+        assertTrue(a.ui.askedDetail, a.ui.askedDetail.startsWith("Он будет открывать страницы"));
+        // The code sheet: the purpose's own language (English here), whatever the task's.
+        JsonObject eval = new JsonObject();
+        eval.addProperty("code", "return document.title;");
+        eval.addProperty("purpose", "Read the title of the page");
+        run(plugin, "eval", eval.toString());
+        assertEquals(AgentLanguage.EN, a.ui.askedLanguage);
+        // The chip's words: the task's language.
+        JsonObject s = a.session.debugState();
+        assertEquals("ru", s.get("language").getAsString());
+    }
+
+    @Test
+    public void russianStringsForTheChipListAndSheets() {
+        org.relaychat.agent.browserkit.AgentStrings ru = new org.relaychat.agent.browserkit.AgentStrings(AgentLanguage.RU);
+        assertEquals("Разрешить Виталик пользоваться вашим браузером?", ru.consentTitle("Виталик"));
+        assertEquals("Нужны вы: Введи код", ru.needsYou("Введи код"));
+        assertEquals("Виталик спрашивает · dns-shop.ru", ru.asks("Виталик", "dns-shop.ru"));
+        assertEquals("Остановить все задачи Виталик и забыть", ru.stopAllOf("Виталик"));
+        org.relaychat.agent.browserkit.AgentStrings en = new org.relaychat.agent.browserkit.AgentStrings(AgentLanguage.EN);
+        assertEquals("Let Gepetto use your browser?", en.consentTitle("Gepetto"));
+        assertEquals("Always Allow Gepetto", en.alwaysAllow("Gepetto"));
+    }
+
+    @Test
     public void aTapPausesBetweenCommandsAndTheHeldCommandRunsOnResume() {
         FakePlugin plugin = new FakePlugin();
         final Fakes.Device a = device(plugin);

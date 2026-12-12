@@ -1611,12 +1611,14 @@ public final class AgentSession implements PluginEvents.Listener {
     private AgentHost.ConsentAnswer askConsent(final AgentCommand command, final Task t, boolean[] unanswered) {
         String url = command.string("url");
         String wantedHost = "";
-        String detail = CONSENT_DETAIL;
+        // The question in the language of the conversation that asked it (docs/relay-browser-v2.md, D1).
+        final AgentStrings strings = t.strings();
+        String detail = strings.consentDetail();
         if (url != null) {
             String host = Executor.uriHost(url);
             if (host == null) host = Executor.uriHost("https://" + url);
             if (host != null) {
-                detail = "It wants to open " + host + ".\n\n" + detail;
+                detail = strings.wantsToOpen(java.util.Collections.singletonList(host)) + "\n\n" + detail;
                 wantedHost = host;
             }
         }
@@ -1651,8 +1653,8 @@ public final class AgentSession implements PluginEvents.Listener {
                 }
             };
             final AgentHost.ConsentPrompt prompt = offscreen
-                    ? ui.askConsentCard(AgentText.clean(command.botName(), 60), host, CONSENT_DETAIL, listener)
-                    : ui.askConsent(command.botName(), sheetDetail, listener);
+                    ? ui.askConsentCard(AgentText.clean(command.botName(), 60), host, strings.consentDetail(), strings.language, listener)
+                    : ui.askConsent(command.botName(), sheetDetail, strings.language, listener);
             onSessionRun(new Runnable() {
                 @Override
                 public void run() {
@@ -2014,6 +2016,7 @@ public final class AgentSession implements PluginEvents.Listener {
         } else if (presence != null && !"done".equals(presence.state)) {
             next = new AgentHost.Presence("done", presence.botName, presence.host, "", null, false, false, false, presence.page);
             next.title = presence.title;
+            next.lang = presence.lang;
             next.key = presence.key;
         }
         if (next != null && noticeText != null && clock.elapsedMs() < noticeUntil) {
@@ -2024,6 +2027,7 @@ public final class AgentSession implements PluginEvents.Listener {
         if (next == null && noticeText != null) {
             // The eviction emptied the stage: the notice still shows (as a done pill with the line).
             next = new AgentHost.Presence("done", "Agent", "", "", null, false, false, false, null);
+            next.lang = chromeLanguage();
             next.notice = noticeText;
         }
         if (next == null ? presence == null : next.equals(presence)) {
@@ -2969,13 +2973,14 @@ public final class AgentSession implements PluginEvents.Listener {
             Task local = tasks.get(t.key);
             if (local != null && local.hasLivePage()) continue;
             boolean needs = t.handover != null;
-            String message = needs ? (t.handover.message != null && !t.handover.message.isEmpty() ? AgentText.clean(t.handover.message, 200) : "Needs you") : null;
+            String message = needs ? (t.handover.message != null && !t.handover.message.isEmpty() ? AgentText.clean(t.handover.message, 200) : new AgentStrings(chromeLanguage()).needsYou()) : null;
             boolean forgettable = permissions != null && permissions.alwaysAllowed.contains(t.bot);
             AgentHost.Presence p = new AgentHost.Presence(needs ? "attention" : "idle", AgentText.clean(t.botName == null || t.botName.isEmpty() ? "Agent" : t.botName, 60),
                     t.site, "in the cloud", message, false, false, forgettable, null);
             p.key = t.key;
             p.title = t.title != null ? t.title : "";
             p.cloud = true;
+            p.lang = chromeLanguage();
             all.add(p);
         }
     }
@@ -4808,10 +4813,13 @@ public final class AgentSession implements PluginEvents.Listener {
                     latch.countDown();
                 }
             };
-            // Offscreen: a card whose Review… opens the code sheet at the person's tap (§5.5).
+            // Offscreen: a card whose Review… opens the code sheet at the person's tap (§5.5). In the language of the
+            // bot's purpose, else the task's (docs/relay-browser-v2.md, D1).
+            AgentLanguage said = AgentLanguage.detect(purpose);
+            final AgentLanguage lang = said != null ? said : language();
             final AgentHost.EvalPrompt prompt = offscreen
-                    ? ui.askEvalCard(AgentText.clean(command.botName(), 60), origin, purpose, code, world, listener)
-                    : ui.askEval(command.botName(), origin, purpose, code, world, listener);
+                    ? ui.askEvalCard(AgentText.clean(command.botName(), 60), origin, purpose, code, world, lang, listener)
+                    : ui.askEval(command.botName(), origin, purpose, code, world, lang, listener);
             final boolean[] unanswered = {false};
             if (prompt == null) {
                 return "denied";
@@ -5513,6 +5521,7 @@ public final class AgentSession implements PluginEvents.Listener {
                     takenOverSince >= 0, forgettable, browser);
             p.key = key;
             p.title = title;
+            p.lang = language();
             return p;
         }
 

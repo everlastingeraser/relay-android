@@ -132,6 +132,22 @@ public final class AgentStrings {
     public String runOnce() { return t("Выполнить один раз", "Run Once"); }
     public String allowOnSite() { return t("Разрешить на этом сайте до закрытия браузера", "Allow on This Site Until I Close the Browser"); }
 
+    // Confirming a consequential step (docs/relay-browser-v2.md, 2.4; iOS 8d460f6aa1)
+
+    /** «Виталик спрашивает · dns-shop.ru». */
+    public String asks(String bot, String site) {
+        String who = t(bot + " спрашивает", bot + " asks");
+        return site == null || site.isEmpty() ? who : who + " · " + site;
+    }
+    public String whatHappens() { return t("Что произойдёт: ", "What happens: "); }
+    public String allowOnce() { return t("Разрешить один раз", "Allow Once"); }
+    public String decline() { return t("Отклонить", "Decline"); }
+
+    // The done panel (2.2)
+
+    public String toChat() { return t("В чат", "To Chat"); }
+    public String closePage() { return t("Закрыть", "Close"); }
+
     // Closing an agent's page (docs/relay-browser-v2.md, review 14)
 
     public String closeAgentPageTitle(String label) { return t(label + " работает на этой странице", label + " is working on this page"); }
@@ -139,6 +155,19 @@ public final class AgentStrings {
     public String minimize() { return t("Свернуть", "Minimize"); }
     public String stopTask() { return t("Остановить задачу", "Stop the Task"); }
     public String cancel() { return t("Отмена", "Cancel"); }
+
+    // The bottom bar and its ⋯ menu (Phase 2, 2.1; Telegram's own items keep Telegram's strings)
+
+    public String minimizeToChat() { return t("Свернуть в чат", "Minimize to Chat"); }
+    public String tabs() { return t("Вкладки", "Tabs"); }
+    public String menu() { return t("Меню", "Menu"); }
+    public String addressBar() { return t("Адрес", "Address"); }
+    public String showBar() { return t("Показать панель", "Show the toolbar"); }
+    public String clearBrowsingHistory() { return t("Очистить историю", "Clear Browsing History"); }
+    public String browsingHistoryCleared() { return t("История очищена. Боты больше не видят страницы, которые вы открывали.", "Browsing history cleared. Bots no longer see the pages you visited."); }
+    public String noOtherTabs() { return t("Других вкладок пока нет", "No other tabs yet"); }
+    public String noOtherTabsText() { return t("Здесь появятся страницы, которые открывают боты.", "Pages that bots open will appear here."); }
+    public String ok() { return t("ОК", "OK"); }
 
     // The start page
 

@@ -15395,6 +15395,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (isWeb()) {
                 BotWebViewContainer.MyWebView webView = webViewContainer.getWebView();
                 if (webView != null) {
+                    if (relayBlankPage(webView)) return ""; // Relay (browser v2): the start page's blank page has no title
                     return webView.getTitle();
                 }
             }
@@ -15423,6 +15424,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (isWeb()) {
                 BotWebViewContainer.MyWebView webView = webViewContainer.getWebView();
                 if (webView != null) {
+                    if (relayBlankPage(webView)) return ""; // Relay (browser v2): the start page's address reads empty, not about:blank
                     if (TextUtils.equals(lastUrl, webView.getUrl())) {
                         return lastFormattedUrl;
                     }
@@ -15828,7 +15830,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
         @Override
         public String getTitle() {
-            if (webView != null && !TextUtils.isEmpty(webView.getTitle())) {
+            if (webView != null && !TextUtils.isEmpty(webView.getTitle()) && !relayBlankPage(webView)) {
                 return webView.getTitle();
             }
             return super.getTitle();
@@ -16779,6 +16781,12 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             addressBarList.relayHideCurrent();
         }
         return clicked;
+    }
+
+    // Relay (browser v2): a blank page (about:blank, the start page's) shows no title or address.
+    static boolean relayBlankPage(android.webkit.WebView webView) {
+        String url = webView != null ? webView.getUrl() : null;
+        return url != null && url.startsWith("about:");
     }
 
     // Relay (browser v2, review 2): the browser's own field has the keyboard (the address field, find in page): the

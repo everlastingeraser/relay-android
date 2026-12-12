@@ -19,6 +19,8 @@ import org.relaychat.agent.android.ui.ConsentCard;
 import org.relaychat.agent.android.ui.EvalCard;
 import org.relaychat.agent.android.ui.HoldMenu;
 import org.relaychat.agent.android.ui.SheetTheme;
+import org.relaychat.agent.browserkit.AgentLanguage;
+import org.relaychat.agent.browserkit.AgentStrings;
 import org.relaychat.agent.session.AgentHost;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -247,13 +249,19 @@ final class RelayAgentUi implements AgentHost.Ui {
 
     @Override
     public AgentHost.ConsentPrompt askConsent(final String botName, final String detail, AgentHost.ConsentListener listener) {
+        return askConsent(botName, detail, AgentLanguage.EN, listener);
+    }
+
+    /** The permission sheet in the conversation's language (docs/relay-browser-v2.md, D1). */
+    @Override
+    public AgentHost.ConsentPrompt askConsent(final String botName, final String detail, final AgentLanguage language, AgentHost.ConsentListener listener) {
         final ConsentSheet prompt = new ConsentSheet(listener);
         Boolean shown = RelayMain.call(new Callable<Boolean>() {
             @Override
             public Boolean call() {
                 Activity activity = activity();
                 if (activity == null) return false;
-                ConsentCard card = new ConsentCard(activity, theme(), botName, detail, new ConsentCard.Listener() {
+                ConsentCard card = new ConsentCard(activity, theme(), botName, detail, new AgentStrings(language), new ConsentCard.Listener() {
                     @Override
                     public void onAnswer(int answer) {
                         prompt.answer(answer == ConsentCard.ALLOW ? AgentHost.ConsentAnswer.ALLOW
@@ -297,13 +305,20 @@ final class RelayAgentUi implements AgentHost.Ui {
     @Override
     public AgentHost.EvalPrompt askEval(final String botName, final String origin, final String purpose, final String code, final String world,
                                         AgentHost.EvalListener listener) {
+        return askEval(botName, origin, purpose, code, world, AgentLanguage.EN, listener);
+    }
+
+    /** The code sheet in the language of the bot's purpose, else the task's. */
+    @Override
+    public AgentHost.EvalPrompt askEval(final String botName, final String origin, final String purpose, final String code, final String world,
+                                        final AgentLanguage language, AgentHost.EvalListener listener) {
         final EvalSheet prompt = new EvalSheet(listener);
         Boolean shown = RelayMain.call(new Callable<Boolean>() {
             @Override
             public Boolean call() {
                 Activity activity = activity();
                 if (activity == null) return false;
-                EvalCard card = new EvalCard(activity, theme(), botName, origin, purpose, code, world, new EvalCard.Listener() {
+                EvalCard card = new EvalCard(activity, theme(), botName, origin, purpose, code, world, new AgentStrings(language), new EvalCard.Listener() {
                     @Override
                     public void onAnswer(int answer) {
                         prompt.answer(answer == EvalCard.ONCE ? AgentHost.EvalAnswer.ONCE
@@ -362,9 +377,11 @@ final class RelayAgentUi implements AgentHost.Ui {
 
     private final class ConsentCardPrompt extends CardPrompt<AgentHost.ConsentAnswer> implements AgentHost.ConsentPrompt {
         final AgentHost.ConsentListener listener;
+        final AgentStrings strings;
 
-        ConsentCardPrompt(AgentHost.ConsentListener listener) {
+        ConsentCardPrompt(AgentHost.ConsentListener listener, AgentStrings strings) {
             this.listener = listener;
+            this.strings = strings;
         }
 
         @Override
@@ -391,14 +408,7 @@ final class RelayAgentUi implements AgentHost.Ui {
                 @Override
                 public void run() {
                     if (host == null || host.isEmpty() || !hosts.add(host) || card == null) return;
-                    StringBuilder b = new StringBuilder("It wants to open ");
-                    int i = 0;
-                    for (String h : hosts) {
-                        if (i > 0) b.append(i == hosts.size() - 1 ? " and " : ", ");
-                        b.append(h);
-                        i++;
-                    }
-                    card.view.setSubtitle(b.toString());
+                    card.view.setSubtitle(strings.wantsToOpen(new java.util.ArrayList<String>(hosts)));
                 }
             });
         }
@@ -406,7 +416,15 @@ final class RelayAgentUi implements AgentHost.Ui {
 
     @Override
     public AgentHost.ConsentPrompt askConsentCard(final String botName, final String host, final String detail, AgentHost.ConsentListener listener) {
-        final ConsentCardPrompt prompt = new ConsentCardPrompt(listener);
+        return askConsentCard(botName, host, detail, AgentLanguage.EN, listener);
+    }
+
+    /** The permission card in the conversation's language (docs/relay-browser-v2.md, D1; iOS consentStrings). */
+    @Override
+    public AgentHost.ConsentPrompt askConsentCard(final String botName, final String host, final String detail, final AgentLanguage language,
+                                                  AgentHost.ConsentListener listener) {
+        final AgentStrings strings = new AgentStrings(language);
+        final ConsentCardPrompt prompt = new ConsentCardPrompt(listener, strings);
         Boolean shown = RelayMain.call(new Callable<Boolean>() {
             @Override
             public Boolean call() {
@@ -414,9 +432,11 @@ final class RelayAgentUi implements AgentHost.Ui {
                 if (activity == null) return false;
                 // Never over the person's screen as a sheet, never taking the keyboard (§5.5).
                 org.relaychat.agent.android.ui.PromptCard view = new org.relaychat.agent.android.ui.PromptCard(activity, theme(), "permission",
-                        botName + " wants to use your browser", host != null && !host.isEmpty() ? "It wants to open " + host : "It wants to open pages for you",
+                        strings.wantsBrowser(botName), host != null && !host.isEmpty() ? strings.wantsToOpen(java.util.Collections.singletonList(host))
+                                : (language == AgentLanguage.RU ? strings.consentCardDetail() : "It wants to open pages for you"),
                         // Behind More: the sheet's text with its touch-and-hold hint (Always Allow is still a touch and hold).
-                        detail + "\n\n" + org.relaychat.agent.android.ui.ConsentCard.HINT, null, new String[]{"deny", "allow"}, new String[]{"Don't Allow", "Allow"});
+                        detail + "\n\n" + strings.consentHint(), null, new String[]{"deny", "allow"}, new String[]{strings.dontAllow(), strings.allow()});
+                view.setMoreTitles(strings.more(), language == AgentLanguage.RU ? strings.collapse() : "Less");
                 final RelayAgentPresence.Card card = new RelayAgentPresence.Card(account, view, "permission", botName, host);
                 prompt.card = card;
                 if (host != null && !host.isEmpty()) prompt.hosts.add(host);
@@ -428,7 +448,7 @@ final class RelayAgentUi implements AgentHost.Ui {
 
                     @Override
                     public void onHold(String id, View anchor) {
-                        HoldMenu.show(anchor, theme(), "Always Allow " + botName, false, new Runnable() {
+                        HoldMenu.show(anchor, theme(), strings.alwaysAllow(botName), false, new Runnable() {
                             @Override
                             public void run() {
                                 prompt.answer(AgentHost.ConsentAnswer.ALWAYS);
@@ -483,6 +503,17 @@ final class RelayAgentUi implements AgentHost.Ui {
     @Override
     public AgentHost.EvalPrompt askEvalCard(final String botName, final String origin, final String purpose, final String code, final String world,
                                             AgentHost.EvalListener listener) {
+        return askEvalCard(botName, origin, purpose, code, world, AgentLanguage.EN, listener);
+    }
+
+    /**
+     * The code card: its words in the purpose's language (the bot says…, Don't Allow) and the sheet behind Review… too;
+     * the title and Review… stay as iOS has them (English).
+     */
+    @Override
+    public AgentHost.EvalPrompt askEvalCard(final String botName, final String origin, final String purpose, final String code, final String world,
+                                            final AgentLanguage language, AgentHost.EvalListener listener) {
+        final AgentStrings strings = new AgentStrings(language);
         final EvalCardPrompt prompt = new EvalCardPrompt(listener);
         Boolean shown = RelayMain.call(new Callable<Boolean>() {
             @Override
@@ -498,10 +529,10 @@ final class RelayAgentUi implements AgentHost.Ui {
                     first.append(lines[i]);
                 }
                 if (lines.length > 3) first.append(" …");
-                String says = purpose != null && !purpose.isEmpty() ? "The bot says: " + org.relaychat.agent.policy.AgentText.clean(purpose) : "";
+                String says = purpose != null && !purpose.isEmpty() ? strings.botSays() + org.relaychat.agent.policy.AgentText.clean(purpose) : "";
                 org.relaychat.agent.android.ui.PromptCard view = new org.relaychat.agent.android.ui.PromptCard(activity, theme(), "code",
                         botName + " wants to run code on " + host, says, null, first.toString(),
-                        new String[]{"deny", "review"}, new String[]{"Don't Allow", "Review…"});
+                        new String[]{"deny", "review"}, new String[]{strings.dontAllow(), "Review…"});
                 final RelayAgentPresence.Card card = new RelayAgentPresence.Card(account, view, "code", botName, host);
                 prompt.card = card;
                 view.setListener(new org.relaychat.agent.android.ui.PromptCard.Listener() {
@@ -522,7 +553,7 @@ final class RelayAgentUi implements AgentHost.Ui {
                                 prompt.answerWith(answer);
                             }
                         });
-                        EvalCard evalCard = new EvalCard(a, theme(), botName, origin, purpose, code, world, new EvalCard.Listener() {
+                        EvalCard evalCard = new EvalCard(a, theme(), botName, origin, purpose, code, world, strings, new EvalCard.Listener() {
                             @Override
                             public void onAnswer(int answer) {
                                 sheetPrompt.answer(answer == EvalCard.ONCE ? AgentHost.EvalAnswer.ONCE
@@ -806,7 +837,8 @@ final class RelayAgentUi implements AgentHost.Ui {
             barPlacement = null;
         }
         HoldMenu current = HoldMenu.current();
-        if (current != null && current.title().startsWith("Stop and Forget")) current.dismiss();
+        // The dock's hold menu goes with the dock (its first item: Stop or Stop and Forget, in either language).
+        if (current != null && (current.title().startsWith("Stop") || current.title().startsWith("Стоп") || current.title().startsWith("Остановить"))) current.dismiss();
         AndroidUtilities.removeFromParent(bar);
     }
 

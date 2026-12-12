@@ -15,6 +15,9 @@ import android.widget.HorizontalScrollView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import org.relaychat.agent.browserkit.AgentLanguage;
+import org.relaychat.agent.browserkit.AgentStrings;
+
 /**
  * The code sheet (iOS RelayAgentEvalSheet): whether a bot may run the JavaScript it wrote on the page. The bot, the
  * site, "The bot says: <purpose>", the code itself (scrollable, monospaced), what such code can do, and Don't Allow /
@@ -43,13 +46,21 @@ public final class EvalCard extends LinearLayout {
     private final TextView deny;
     private final TextView once;
     private final TextView site;
+    private final AgentStrings strings;
 
     public EvalCard(Context context, SheetTheme theme, String botName, String origin, String purpose, String code, String world, final Listener listener) {
+        this(context, theme, botName, origin, purpose, code, world, new AgentStrings(AgentLanguage.EN), listener);
+    }
+
+    /** In the language of the bot's purpose, else the task's (docs/relay-browser-v2.md, D1). */
+    public EvalCard(Context context, SheetTheme theme, String botName, String origin, String purpose, String code, String world, AgentStrings strings,
+                    final Listener listener) {
         super(context);
-        this.title = "Let " + botName + " run code on this page?";
+        this.strings = strings;
+        this.title = strings.evalTitle(botName);
         int scheme = origin.indexOf("://");
         String shown = scheme >= 0 ? origin.substring(scheme + 3) : origin;
-        this.siteLine = shown + ("page".equals(world) ? " · with access to the site's own scripts" : "");
+        this.siteLine = shown + ("page".equals(world) ? strings.withSiteScripts() : "");
         this.purpose = purpose;
         this.code = code;
         setOrientation(VERTICAL);
@@ -75,7 +86,7 @@ public final class EvalCard extends LinearLayout {
         LayoutParams op = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         op.topMargin = SheetTheme.dp(context, 4);
         head.addView(originView, op);
-        SpannableStringBuilder says = new SpannableStringBuilder("The bot says: ");
+        SpannableStringBuilder says = new SpannableStringBuilder(strings.botSays());
         says.setSpan(new StyleSpan(Typeface.BOLD), 0, says.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         says.append(purpose);
         TextView purposeView = new TextView(context);
@@ -91,7 +102,7 @@ public final class EvalCard extends LinearLayout {
 
         int lines = code.split("\n", -1).length;
         TextView caption = new TextView(context);
-        caption.setText("JAVASCRIPT · " + lines + " LINE" + (lines == 1 ? "" : "S"));
+        caption.setText(strings.codeLines(lines));
         caption.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         caption.setTextColor(theme.secondaryText);
         caption.setTypeface(Typeface.DEFAULT_BOLD);
@@ -128,7 +139,7 @@ public final class EvalCard extends LinearLayout {
         addView(codeScroll, sp);
 
         TextView warning = new TextView(context);
-        warning.setText(WARNING);
+        warning.setText(strings.evalWarning());
         warning.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         warning.setTextColor(theme.destructive);
         LayoutParams wp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
@@ -136,9 +147,9 @@ public final class EvalCard extends LinearLayout {
         wp.bottomMargin = SheetTheme.dp(context, 8);
         addView(warning, wp);
 
-        deny = ConsentCard.button(context, theme, "Don't Allow", true, click(listener, DENY));
-        once = ConsentCard.button(context, theme, "Run Once", false, click(listener, ONCE));
-        site = ConsentCard.button(context, theme, "Allow on This Site Until I Close the Browser", false, click(listener, SITE));
+        deny = ConsentCard.button(context, theme, strings.dontAllow(), true, click(listener, DENY));
+        once = ConsentCard.button(context, theme, strings.runOnce(), false, click(listener, ONCE));
+        site = ConsentCard.button(context, theme, strings.allowOnSite(), false, click(listener, SITE));
         for (TextView b : new TextView[]{deny, once, site}) {
             LayoutParams bp = new LayoutParams(LayoutParams.MATCH_PARENT, SheetTheme.dp(context, 50));
             bp.topMargin = SheetTheme.dp(context, 8);
@@ -177,7 +188,7 @@ public final class EvalCard extends LinearLayout {
 
     /** The sheet's text (debug state), iOS's format. */
     public String debugText() {
-        return title + " | " + siteLine + " | The bot says: " + purpose + " | " + code.length() + " chars of code | " + WARNING;
+        return title + " | " + siteLine + " | " + strings.botSays() + purpose + " | " + code.length() + " chars of code | " + strings.evalWarning();
     }
 
     /** A ScrollView at most a share of the screen's height. */
