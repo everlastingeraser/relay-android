@@ -3,7 +3,6 @@ package org.telegram.relay.agent;
 import android.app.Activity;
 import android.app.Dialog;
 import android.graphics.Rect;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -334,7 +333,9 @@ final class RelayAgentUi implements AgentHost.Ui {
         RelayMain.post(new Runnable() {
             @Override
             public void run() {
-                RelayAgentPresence.setRequest(account, page, card, actions);
+                // Browser v2 (docs/relay-browser-v2.md, 1.1): the dock under the page carries the hand-over (the bot's
+                // message, Done, I can't), so no card floats over the page; any card left from before goes.
+                RelayAgentPresence.setRequest(account, page, null, actions);
             }
         });
     }
@@ -610,6 +611,20 @@ final class RelayAgentUi implements AgentHost.Ui {
                         }
 
                         @Override
+                        public void onCant() {
+                            AgentHost.BarActions a = barActions;
+                            if (a != null) runOff(a, "cant", false);
+                        }
+
+                        @Override
+                        public void onHeightChange() {
+                            // The dock grew or shrank (a state, the message): the page ends above it again.
+                            barMargin = -1;
+                            AgentBar b = bar;
+                            if (b != null) b.requestLayout();
+                        }
+
+                        @Override
                         public void onHide() {
                             // ⌄: the watched agent page goes back offscreen; the agent goes on (§5.4).
                             ArticleViewer v = barViewer.get();
@@ -623,18 +638,19 @@ final class RelayAgentUi implements AgentHost.Ui {
                 }
                 if (bar.getParent() != parent) {
                     detachBar();
-                    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-                    lp.leftMargin = AndroidUtilities.dp(12);
-                    lp.rightMargin = AndroidUtilities.dp(12);
+                    // Docked under the page (docs/relay-browser-v2.md, D3): full width on the window's bottom edge, above
+                    // the navigation bar and the keyboard; the page's WebView ends above it, so nothing is covered.
+                    FrameLayout.LayoutParams lp = AgentBar.dockedParams();
                     barMargin = -1;
-                    lp.bottomMargin = AndroidUtilities.dp(64) + AndroidUtilities.navigationBarHeight;
+                    lp.bottomMargin = AndroidUtilities.navigationBarHeight;
                     parent.addView(bar, lp);
                     barViewer = new WeakReference<ArticleViewer>(viewer);
                     placeAboveKeyboard(parent);
                     currentBar = new WeakReference<AgentBar>(bar);
                 }
-                bar.update(state.title(), state.codeLine, state.detail(), state.mode, state.forgettable,
-                        RelayAgentStage.entryOf(viewer) != null, state.cardCarriesDone);
+                bar.setDocked(true);
+                bar.updateDock(state.strings(), state.botName, state.title(), state.detail(), state.handOverMessage(), state.codeLine, state.mode,
+                        state.forgettable, state.declinable, RelayAgentStage.entryOf(viewer) != null);
                 bar.bringToFront();
             }
         }
@@ -649,6 +665,8 @@ final class RelayAgentUi implements AgentHost.Ui {
                     case "done": a.done(); break;
                     case "stop": a.stop(forget); break;
                     case "takeover": a.takeOver(); break;
+                    case "cant": a.cantDo(); break;
+                    case "pause": a.pauseByTouch(); break;
                     default: a.giveBack(); break;
                 }
             }
@@ -656,9 +674,12 @@ final class RelayAgentUi implements AgentHost.Ui {
     }
 
     /**
-     * Keeps the bar over the browser's bottom edge (64 dp above the navigation bar) and above the keyboard while one
-     * is up (8 dp above its top, as iOS's keyboardLayoutGuide constraint), in either hosting: the activity (adjustResize may already have shrunk the window
-     * view) or a dialog window. Checked before every frame; the layout changes only when the place does.
+     * Keeps the dock on the browser's bottom edge, right above the navigation bar, and above the keyboard while the
+     * page's field has it (docs/relay-browser-v2.md, review 2), in either hosting: the activity (adjustResize may already
+     * have shrunk the window view) or a dialog window. The page's WebView always ends at the dock's top (a resize, like
+     * Android Chrome's for the keyboard: fixed-position page elements move up too). While the browser's own address
+     * field or find in page has the keyboard the dock is hidden and the page is full height. Checked before every frame;
+     * the layout changes only when the place does.
      */
     private void placeAboveKeyboard(final ViewGroup parent) {
         final AgentBar b = bar;
@@ -669,20 +690,23 @@ final class RelayAgentUi implements AgentHost.Ui {
             @Override
             public boolean onPreDraw() {
                 if (b.getParent() != parent) return true;
+                ArticleViewer viewer = barViewer.get();
+                boolean chromeBusy = viewer != null && viewer.relayChromeBusy();
+                int visibility = chromeBusy ? View.GONE : View.VISIBLE;
+                if (b.getVisibility() != visibility) {
+                    b.setVisibility(visibility);
+                    return !insetWebView(-1);
+                }
                 WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(parent);
                 int ime = insets != null && insets.isVisible(WindowInsetsCompat.Type.ime()) ? insets.getInsets(WindowInsetsCompat.Type.ime()).bottom : 0;
                 int nav = insets != null ? insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom : AndroidUtilities.navigationBarHeight;
-                int resting = AndroidUtilities.dp(64) + nav;
                 int[] loc = new int[2];
                 parent.getLocationInWindow(loc);
                 int parentBottom = loc[1] + parent.getHeight();
                 int windowHeight = parent.getRootView().getHeight();
-                // iOS: the bar's bottom is min(the resting place, the keyboard's top - 8), the resting place measured
+                // The dock's bottom: above the navigation bar, or right on the keyboard's top while one is up, measured
                 // from the window's bottom (the window view may have shrunk with the keyboard already: adjustResize).
-                int bottom = parentBottom - resting;
-                if (ime > 0) {
-                    bottom = Math.min(windowHeight - resting, windowHeight - ime - AndroidUtilities.dp(8));
-                }
+                int bottom = Math.min(parentBottom, windowHeight - Math.max(nav, ime));
                 int margin = Math.max(0, parentBottom - bottom);
                 if (margin != barMargin) {
                     barMargin = margin;
@@ -693,12 +717,11 @@ final class RelayAgentUi implements AgentHost.Ui {
                         return false;
                     }
                 }
-                // While the keyboard is up the bar sits on the page right above it: the page's visible area ends above
-                // the bar, so the field the person types into is scrolled into view above it, not under it.
-                int barTop = parentBottom - margin - b.getHeight();
-                int limit = ime > 0 && b.isShown() && b.getHeight() > 0 ? barTop - AndroidUtilities.dp(8) : -1;
-                // O4: a request card docked at the bottom sits above the bar; the page ends above the card (keyboard
-                // up or not), so the card covers none of it and the field the person types into stays in view.
+                if (chromeBusy) return !insetWebView(-1);
+                // The page ends at the dock's top: the dock covers none of it, and the field the person types into, or
+                // the hand-over's spotlit field, is brought into what is left (the page script waits for the new height).
+                int barTop = parentBottom - margin - b.panelHeight();
+                int limit = b.isShown() && b.panelHeight() > 0 ? barTop : -1;
                 int cardTop = RelayAgentPresence.dockedCardTop(parent);
                 if (cardTop >= 0) limit = limit < 0 ? cardTop - AndroidUtilities.dp(8) : Math.min(limit, cardTop - AndroidUtilities.dp(8));
                 return !insetWebView(limit);
@@ -873,11 +896,17 @@ final class RelayAgentUi implements AgentHost.Ui {
                     return;
                 }
                 coverBot = botName;
-                cover = new AgentCover(container.getContext(), botName, new AgentCover.Listener() {
+                org.relaychat.agent.browserkit.AgentStrings strings = stringsOf(page);
+                cover = new AgentCover(container.getContext(), botName, strings.coverLabel(botName) + ". " + strings.coverHint(), new AgentCover.Listener() {
                     @Override
                     public void onTouched() {
-                        AgentBar b = currentBar();
-                        if (b != null) b.showHint(coverBot + " is working — tap Take over to help");
+                    }
+
+                    @Override
+                    public void onTapped() {
+                        // A tap (not a scroll) pauses the agent (docs/relay-browser-v2.md, D4): the command stops before
+                        // it acts, the cover stays until it returns, then the page is the person's.
+                        pause(page);
                     }
                 });
                 container.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -885,6 +914,35 @@ final class RelayAgentUi implements AgentHost.Ui {
                 covers.put(container, cover);
             }
         });
+    }
+
+    /** The dock's words for {@code page}: its bar state's language, else the chrome's. Main thread. */
+    private org.relaychat.agent.browserkit.AgentStrings stringsOf(AgentHost.BrowserPage page) {
+        if (page instanceof RelayBrowserHost.Page) {
+            Object[] st = barStates.get(((RelayBrowserHost.Page) page).viewer);
+            if (st != null) return ((AgentHost.BarState) st[0]).strings();
+        }
+        return new org.relaychat.agent.browserkit.AgentStrings(RelayBrowserV2.chromeLanguage(account));
+    }
+
+    /** A tap paused the agent on {@code page} (the cover's, or the page's between commands): the session decides. Main thread. */
+    private void pause(AgentHost.BrowserPage page) {
+        if (!(page instanceof RelayBrowserHost.Page)) return;
+        Object[] st = barStates.get(((RelayBrowserHost.Page) page).viewer);
+        if (st != null) runOff((AgentHost.BarActions) st[1], "pause", false);
+    }
+
+    /**
+     * A tap on a browser's page between commands (docs/relay-browser-v2.md, D4, review 5): while the dock is on it and
+     * no cover is up (the cover takes the taps during a command), the session pauses a live task. Main thread.
+     */
+    void pageTapped(ArticleViewer viewer) {
+        Object[] st = barStates.get(viewer);
+        if (st == null) return;
+        ViewGroup own = viewer.pages != null && viewer.pages[0] != null && viewer.pages[0].isWeb() ? viewer.pages[0].webViewContainer : null;
+        AgentCover c = own != null ? covers.get(own) : null;
+        if (c != null && c.getParent() == own) return;
+        runOff((AgentHost.BarActions) st[1], "pause", false);
     }
 
     /** The container a page's cover goes into (the web view container, or a bot app's). Main thread. */

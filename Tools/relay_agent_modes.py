@@ -231,12 +231,11 @@ def extras(r):
     d.tap(cx, cy)
     time.sleep(0.5)
     st = d.state()
-    r.shot("extras-05-cover-hint.png", "A real tap (adb input tap) on the covered page during a command: the hint above the bar", "cover", settle=0.1)
-    r.check("a real tap on the covered page shows the hint", "is working — tap Take over to help" in st.get("barView", ""), st.get("barView"))
-    r.check("the cover swallowed the tap (counted) and the wait still runs", st.get("coverTouches", 0) >= 1 and running.alive(), st.get("coverTouches"))
-    time.sleep(2.6)
-    st = d.state()
-    r.check("the hint goes after 2.5 s", "hint:" not in st.get("barView", ""), st.get("barView"))
+    # Browser v2 (D4): a tap on the covered page pauses the agent (it was a hint before): the page is the person's.
+    st = r.wait_state(lambda s: s.get("takenOver"), 5)
+    r.shot("extras-05-cover-pause.png", "A real tap (adb input tap) on the covered page during a command: the agent pauses («You have the page», Resume)", "cover", settle=0.3)
+    r.check("a real tap on the covered page pauses the agent", st.get("takenOver") and st.get("pausedByTouch") and "[Give back]" in st.get("barView", ""), st.get("barView"))
+    r.check("the cover counted the tap", st.get("coverTouches", 0) >= 1, st.get("coverTouches"))
     rects = st.get("barRects") or {}
     if rects.get("take-over"):
         d.tap_rect(rects["take-over"])
@@ -706,9 +705,9 @@ def durability(r):
     r.check("   the plugin has the hand-over, active", status == 202 and view.get("state") == "active", (status, view.get("state")))
     st = d.state()
     if getattr(a, "offscreen", False):
-        # Offscreen (O2): Done lives on the request card over the watched page, the bar has none during a hand-over.
-        r.check("   the request card has the reason and Done (offscreen: not the bar)", "[Done]" in st.get("requestCard", "") and "sign in" in st.get("requestCard", "")
-                and "[Done]" not in st.get("barView", ""), (st.get("requestCard"), st.get("barView")))
+        # Browser v2: the dock under the watched page is the request card (the message and Done; nothing over the page).
+        r.check("   the dock has the reason and Done (offscreen too)", "[Done]" in st.get("barView", "") and "sign in" in st.get("barView", ""),
+                (st.get("requestCard"), st.get("barView")))
     else:
         r.check("   the bar shows the reason and Done", "[Done]" in st.get("barView", "") and "sign in" in st.get("barView", ""), st.get("barView"))
     r.check("   no cover while the person has the page", not st.get("coverUp"))

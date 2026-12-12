@@ -310,8 +310,14 @@ public class BrowsingWiringTest {
         assertEquals("Not abandoned: sign in\nTap Done when you're finished.", AgentHost.BarState.handOverDetail("Not abandoned: sign in"));
         assertEquals("Tap Done when you're finished.", AgentHost.BarState.handOverDetail(""));
         assertEquals("Tap Done when you're finished.", AgentHost.BarState.handOverDetail(null));
+        // v2: the dock says «✋ Your turn» over the bot and task, with the bot's message as written and Done beside it.
         AgentHost.BarState bar = new AgentHost.BarState("Agent Browser", "hand_over", "", "Type your e-mail, then tap Done.", 0);
-        assertEquals("Agent Browser handed you the page", bar.title());
-        assertEquals("Type your e-mail, then tap Done.", bar.detail());
+        assertEquals("✋ Your turn", bar.title());
+        assertEquals("Agent Browser · on your phone", bar.detail());
+        assertEquals("Type your e-mail, then tap Done.", bar.handOverMessage());
+        assertTrue(bar.showsDone());
+        AgentHost.BarState ru = new AgentHost.BarState("Виталик · DNS", "hand_over", "", "x", 0, null, false, false,
+                org.relaychat.agent.browserkit.AgentLanguage.RU, "Введи код с картинки", true);
+        assertEquals("✋ Ваш ход | Виталик · DNS · на телефоне | Введи код с картинки | [Done] | [I can't] | [Stop]", ru.text());
     }
 }

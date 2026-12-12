@@ -1067,6 +1067,25 @@ final class RelayAgentPresence {
             }
             r.add("rects", rects);
             o.add("requestCard", r);
+        } else {
+            // Browser v2 (docs/relay-browser-v2.md, 1.1): the dock under the watched page is the request card (the bot's
+            // message, Done, I can't, Stop): reported in its place so the checks of the card read the dock.
+            org.relaychat.agent.android.ui.AgentBar dock = RelayAgentUi.currentBar();
+            if (dock != null && dock.isShown() && dock.debugText().contains("[Done]")) {
+                JsonObject r = new JsonObject();
+                r.addProperty("text", dock.debugText());
+                r.addProperty("docked", "dock");
+                r.addProperty("collapsed", false);
+                JsonObject rects = new JsonObject();
+                for (String id : new String[]{"done", "cant", "stop"}) {
+                    Rect rr = dock.rectOf(id);
+                    if (rr != null && !rr.isEmpty()) rects.add(id, RelayAgentUi.rect(rr));
+                }
+                Rect whole = dock.rectOf("bar");
+                if (whole != null) rects.add("card", RelayAgentUi.rect(whole));
+                r.add("rects", rects);
+                o.add("requestCard", r);
+            }
         }
         HoldMenu m = HoldMenu.current();
         if (m != null) {

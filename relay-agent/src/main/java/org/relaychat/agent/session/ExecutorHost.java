@@ -32,6 +32,17 @@ public interface ExecutorHost {
     /** One short line of what the agent is doing, shown on the bar. */
     void activity(String text);
 
+    /**
+     * The step a command takes now, in the fields its wording needs (docs/relay-browser-v2.md, D2): the action, the
+     * element's own text (its text, else placeholder), what is typed, chosen, pressed or opened, the page's title. The
+     * host shows it in the person's words (the dock, the chip) and returns that text for the label beside the ring.
+     * Hosts without wording of their own show the executor's English line and draw no label.
+     */
+    default String step(String action, String label, String value, String title, String english) {
+        activity(english);
+        return "";
+    }
+
     /** The host whose HTTP sign-in dialog waits for the person over the page, if any. */
     String pendingHttpAuth();
 

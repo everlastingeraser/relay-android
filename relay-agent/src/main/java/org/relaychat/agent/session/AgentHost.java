@@ -1,5 +1,7 @@
 package org.relaychat.agent.session;
 
+import org.relaychat.agent.browserkit.AgentLanguage;
+import org.relaychat.agent.browserkit.AgentStrings;
 import org.relaychat.agent.page.PageRuntime;
 import org.relaychat.agent.wire.AgentCommand;
 import org.relaychat.agent.wire.AgentResult;
@@ -190,23 +192,33 @@ public final class AgentHost {
     }
 
     /**
-     * What the agent bar shows (iOS {@code RelayAgentBrowserBar}): who drives and what it does with Take over and Stop;
-     * a hand-over's request and Done; "You have the page" and Give back while the person took it over. The code line
-     * says when the bot may run its own code here without asking; {@code forgettable}: touching and holding Stop offers
-     * Stop and Forget Permission (the bot is always allowed).
+     * The agent's dock under the page (docs/relay-browser-v2.md, 1.1–1.6; iOS {@code RelayAgentBrowserBar}), as the
+     * session words it in the task's language (D1): while the agent drives, the current step in the chat's words
+     * («👆 Нажимаю «В корзину»…», between commands the last step) over «Виталик · DNS · корзина · на телефоне» with ✋ and
+     * ■; «✋ Ваш ход» with the bot's message and «Готово» / «Не могу» while the bot handed the page over (the dock is the
+     * request card: nothing covers the page); «✋ Страница у вас» with «Продолжить» alone while the person has it. The
+     * code line («the bot may run its own code here») and Stop and Forget are in the dock's touch-and-hold menu.
      */
     public static final class BarState {
+        /** The bot and the task: "Виталик · DNS · корзина". */
         public final String botName;
         /** driving, hand_over, person_has_page. */
         public final String mode;
+        /** The headline while driving: the current step with "…", the last step between commands, or "" (thinking). */
         public final String activity;
         public final String reason;
         public final int refused;
-        /** "</> Always allowed to run code on <site>" / "</> Can run its own code on <site> without asking", or null. */
+        /** "Can run its own code on <site> without asking" (in the task's language), or null. */
         public final String codeLine;
         public final boolean forgettable;
-        /** Offscreen: the request card carries Done during a hand-over, so the bar has none (§5.5). */
+        /** Always false since v2 (the dock carries Done); kept for hosts that still float a request card. */
         public final boolean cardCarriesDone;
+        /** The task's language (the dock's words). */
+        public final AgentLanguage language;
+        /** The bot's cleaned hand-over message (hand_over), else "". */
+        public final String message;
+        /** «Не могу» is offered (the hand-over's plugin knows that end state). */
+        public final boolean declinable;
 
         public BarState(String botName, String mode, String activity, String reason, int refused) {
             this(botName, mode, activity, reason, refused, null, false);
@@ -218,7 +230,12 @@ public final class AgentHost {
 
         public BarState(String botName, String mode, String activity, String reason, int refused, String codeLine, boolean forgettable,
                         boolean cardCarriesDone) {
-            this.botName = botName;
+            this(botName, mode, activity, reason, refused, codeLine, forgettable, cardCarriesDone, AgentLanguage.EN, reason, false);
+        }
+
+        public BarState(String botName, String mode, String activity, String reason, int refused, String codeLine, boolean forgettable,
+                        boolean cardCarriesDone, AgentLanguage language, String message, boolean declinable) {
+            this.botName = botName != null ? botName : "";
             this.mode = mode;
             this.activity = activity != null ? activity : "";
             this.reason = reason;
@@ -226,31 +243,47 @@ public final class AgentHost {
             this.codeLine = codeLine;
             this.forgettable = forgettable;
             this.cardCarriesDone = cardCarriesDone;
+            this.language = language != null ? language : AgentLanguage.EN;
+            this.message = message != null ? message.trim() : "";
+            this.declinable = declinable;
         }
 
-        /** The bar's title line. */
+        public AgentStrings strings() {
+            return new AgentStrings(language);
+        }
+
+        /** The bot's name alone (the label is "Виталик · task"). */
+        public String bot() {
+            int i = botName.indexOf(" · ");
+            return i >= 0 ? botName.substring(0, i) : botName;
+        }
+
+        /** The dock's headline. */
         public String title() {
-            if ("hand_over".equals(mode)) return botName + " handed you the page";
-            if ("person_has_page".equals(mode)) return "You have the page";
-            return botName + " is using this page";
+            AgentStrings s = strings();
+            if ("hand_over".equals(mode)) return "✋ " + s.yourTurn();
+            if ("person_has_page".equals(mode)) return "✋ " + s.youHaveThePage();
+            return activity.isEmpty() ? s.thinking() : activity;
         }
 
-        /** The bar's second line (the activity, the request, or who waits), "" for none. */
+        /** The dock's second line: «Виталик · DNS · корзина · на телефоне», or who waits while the person has the page. */
         public String detail() {
-            if ("hand_over".equals(mode)) {
-                // Offscreen: the request card above says what the bot wants and carries Done (§5.5).
-                return cardCarriesDone ? "" : handOverDetail(reason);
-            }
             if ("person_has_page".equals(mode)) {
-                String requests = refused == 0 ? "" : " · it asked " + refused + " time" + (refused == 1 ? "" : "s");
-                return botName + " waits until you give it back" + requests + ".";
+                return strings().botWaits(bot(), refused);
             }
-            return activity;
+            return botName + " · " + strings().onPhone();
+        }
+
+        /** The hand-over's message in the dock (shown as the bot wrote it), "" in the other modes. */
+        public String handOverMessage() {
+            if (!"hand_over".equals(mode)) return "";
+            if (!message.isEmpty()) return message;
+            return reason != null ? reason.trim() : "";
         }
 
         /**
-         * The hand-over bar's request: the bot's reason, and "Tap Done when you're finished." only when the reason does
-         * not already say Done (iOS always adds it, so "…, then tap Done." read twice; Android phase 3 polish).
+         * The old floating bar's request (before v2): the bot's reason, and "Tap Done when you're finished." only when
+         * the reason does not already say Done. Bot apps' person pages (RelayPersonPage) still float that bar.
          */
         public static String handOverDetail(String reason) {
             String r = reason != null ? reason.trim() : "";
@@ -277,15 +310,30 @@ public final class AgentHost {
             return "hand_over".equals(mode) && !cardCarriesDone;
         }
 
-        /** The bar as the person reads it, iOS's {@code debugText}: "title | code | detail | [buttons] | [Stop]". */
+        public boolean showsCant() {
+            return showsDone() && declinable;
+        }
+
+        /** ■ on the dock's row: not while the person has the page (Stop is in the touch-and-hold menu then). */
+        public boolean showsStop() {
+            return !"person_has_page".equals(mode);
+        }
+
+        /**
+         * The dock as the person reads it (iOS {@code debugText}): "title | detail | message | code | [buttons] | [Stop]".
+         * The buttons keep their English names (checks key on them, not on the words).
+         */
         public String text() {
             StringBuilder b = new StringBuilder(title());
-            if (codeLine != null && !codeLine.isEmpty()) b.append(" | ").append(codeLine);
             String d = detail();
             if (!d.isEmpty()) b.append(" | ").append(d);
+            String m = handOverMessage();
+            if (!m.isEmpty()) b.append(" | ").append(m);
+            if (codeLine != null && !codeLine.isEmpty()) b.append(" | ").append(codeLine);
             if (showsTakeOver()) b.append(" | [Take over]");
             if (showsGiveBack()) b.append(" | [Give back]");
             if (showsDone()) b.append(" | [Done]");
+            if (showsCant()) b.append(" | [I can't]");
             b.append(forgettable ? " | [Stop (hold: Forget)]" : " | [Stop]");
             return b.toString();
         }
@@ -300,6 +348,19 @@ public final class AgentHost {
         void takeOver();
 
         void giveBack();
+
+        /** «Не могу» on the dock (a hand-over whose plugin knows that end state). */
+        default void cantDo() {
+        }
+
+        /**
+         * A tap (not a scroll) on the cover or on the page (docs/relay-browser-v2.md, D4): the agent pauses and the page
+         * is the person's, only while the task is live (a command runs or ran within the keep-awake gap), never while a
+         * permission or code question is up. True when it paused. Never on the main thread.
+         */
+        default boolean pauseByTouch() {
+            return false;
+        }
     }
 
     /**

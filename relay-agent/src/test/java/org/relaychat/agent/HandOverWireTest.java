@@ -133,14 +133,16 @@ public class HandOverWireTest {
         assertEquals("the page's real host stands beside it", "github.example", card.host);
         assertFalse("0.8.1: no I can't", card.declinable);
         assertNotNull("the ring's place is known", card.ringTop);
-        assertTrue("the element is ringed: " + a.screens.agent.runtime.calls, a.screens.agent.runtime.calls.contains("highlight"));
-        // O4: the ring stays for the person (it was cleared at the end of the hand_over itself before).
+        // v2 1.4: the element is spotlit (orange ring and dim; the page script centres it once the dock is laid out).
+        assertTrue("the element is spotlit: " + a.screens.agent.runtime.calls, a.screens.agent.runtime.calls.contains("relaySpotlight"));
+        // O4: the spotlight stays for the person (it was cleared at the end of the hand_over itself before).
         java.util.List<String> calls = new java.util.ArrayList<String>(a.screens.agent.runtime.calls);
-        assertTrue("not cleared after the highlight: " + calls, calls.lastIndexOf("clearHighlight") < calls.lastIndexOf("highlight"));
-        assertTrue(a.screens.agent.runtime.calls.contains("reveal"));
+        assertTrue("not cleared after the spotlight: " + calls, calls.lastIndexOf("relayClearSpotlight") < calls.lastIndexOf("relaySpotlight"));
         assertTrue(a.ui.presence != null && a.ui.presence.attention());
         assertEquals(card.message, a.ui.presence.attention);
-        assertTrue("the bar has no Done while the card carries it: " + a.ui.lastBar, !a.ui.lastBar.contains("[Done]"));
+        // v2 1.1: the dock under the page is the request card (the message, Done): nothing floats over the page.
+        assertTrue("the dock carries Done and the message: " + a.ui.lastBar, a.ui.lastBar.contains("[Done]") && a.ui.lastBar.contains(card.message));
+        assertTrue(a.ui.lastBar, a.ui.lastBar.startsWith("✋ Your turn | Agent Browser"));
         JsonObject st = a.session.debugState();
         assertEquals(card.message, st.get("handOverMessage").getAsString());
     }

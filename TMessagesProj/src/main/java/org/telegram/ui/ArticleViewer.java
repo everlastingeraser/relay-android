@@ -4384,6 +4384,11 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             }
 
             @Override
+            protected String relayPageUrl() { // Relay: the ⋮ menu's favourites item (browser v2)
+                return pages != null && pages[0] != null && pages[0].isWeb() && pages[0].getWebView() != null ? pages[0].getWebView().getUrl() : null;
+            }
+
+            @Override
             protected void onAddressColorsChanged(int backgroundColor, int textColor) {
                 if (addressBarList != null) {
                     addressBarList.setColors(backgroundColor, textColor);
@@ -4568,6 +4573,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             } else if (pagesStack.size() > 1) {
                 goBack();
             } else if (sheet != null) {
+                if (org.telegram.relay.agent.RelayBrowserV2.onClose(ArticleViewer.this)) return; // Relay: close ≠ stop on an agent's live page (browser v2)
                 sheet.dismiss(false);
             } else {
                 close(true, true);
@@ -4824,6 +4830,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                 url = BotWebViewContainer.magic2tonsite(url);
                 showDialog(new ShareAlert(parentActivity, null, url, false, url, false, AndroidUtilities.computePerceivedBrightness(actionBar.getBackgroundColor()) < .721f ? new DarkThemeResourceProvider() : null));
             } else if (id == WebActionBar.bookmark_item) {
+                if (org.telegram.relay.agent.RelayBrowserV2.onFavoriteItem(ArticleViewer.this)) return; // Relay: «В избранное» (browser v2)
                 String url;
                 final FrameLayout container;
                 if (pages[0].isWeb()) {
@@ -15144,6 +15151,12 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                 }
 
                 @Override
+                public boolean dispatchTouchEvent(MotionEvent ev) {
+                    org.telegram.relay.agent.RelayBrowserV2.onPageTouch(ArticleViewer.this, ev); // Relay: a tap pauses a live agent (browser v2, D4)
+                    return super.dispatchTouchEvent(ev);
+                }
+
+                @Override
                 protected void onURLChanged(String url, boolean first, boolean last) {
                     backButton = !first;
                     forwardButton = !last;
@@ -16766,6 +16779,18 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             addressBarList.relayHideCurrent();
         }
         return clicked;
+    }
+
+    // Relay (browser v2, review 2): the browser's own field has the keyboard (the address field, find in page): the
+    // agent's dock hides and the page is full height.
+    public boolean relayChromeBusy() {
+        return actionBar != null && (actionBar.isAddressing() || actionBar.isSearching());
+    }
+
+    // Relay (browser v2, 1.7): the start page opens a site in this browser.
+    public void relayOpen(String url) {
+        if (pages == null || pages[0] == null || !pages[0].isWeb() || pages[0].getWebView() == null) return;
+        pages[0].getWebView().loadUrl(url);
     }
 
     // Relay: the address mode is up with its field focused (debug state for the Browser tile).

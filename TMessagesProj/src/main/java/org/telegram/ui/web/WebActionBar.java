@@ -218,7 +218,12 @@ public class WebActionBar extends FrameLayout {
                 o.addIf(!isLocal, R.drawable.msg_share, getString(R.string.ShareFile), click.run(share_item));
                 o.add(R.drawable.msg_settings_old, getString(R.string.Settings), click.run(settings_item));
             } else if (menuType == ArticleViewer.PageLayout.TYPE_WEB) {
-                if (!isTonsite) {
+                // Relay (browser v2, 1.7, review 11/12): «В избранное» / «Убрать из избранного» instead of Add Bookmark; on
+                // the blank start page no bookmark, Share or Open in….
+                final String relayUrl = relayPageUrl();
+                final boolean relayBlank = org.telegram.relay.agent.RelayBrowserV2.isBlankPage(relayUrl);
+                final String relayFavorite = org.telegram.relay.agent.RelayBrowserV2.favoriteMenuTitle(relayUrl);
+                if (!isTonsite && !relayBlank) {
                     o.add(R.drawable.msg_openin, getString(R.string.OpenInExternalApp), click.run(open_item));
                     o.addGap();
                 }
@@ -239,8 +244,10 @@ public class WebActionBar extends FrameLayout {
                 }
                 o.add(R.drawable.msg_reset, getString(R.string.Refresh), click.run(reload_item));
                 o.add(R.drawable.msg_search, getString(R.string.Search), click.run(search_item));
-                o.add(R.drawable.msg_saved, getString(R.string.WebBookmark), click.run(bookmark_item));
-                o.add(R.drawable.msg_share, getString(R.string.ShareFile), click.run(share_item));
+                if (!relayBlank) {
+                    o.add(R.drawable.msg_saved, relayFavorite != null ? relayFavorite : getString(R.string.WebBookmark), click.run(bookmark_item));
+                    o.add(R.drawable.msg_share, getString(R.string.ShareFile), click.run(share_item));
+                }
                 o.addGap();
                 if (!BrowserHistory.getHistory().isEmpty()) {
                     o.add(R.drawable.menu_views_recent, getString(R.string.WebHistory), click.run(history_item));
@@ -368,6 +375,11 @@ public class WebActionBar extends FrameLayout {
 
         setColors(Theme.getColor(Theme.key_iv_background, resourcesProvider), false);
         setMenuColors(Theme.getColor(Theme.key_iv_background, resourcesProvider));
+    }
+
+    /** Relay (browser v2): the web page's address, for the favourites item; null when unknown. */
+    protected String relayPageUrl() {
+        return null;
     }
 
     protected WebInstantView.Loader getInstantViewLoader() {

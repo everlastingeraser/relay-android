@@ -68,6 +68,9 @@ final class Fakes {
                     return new JsonArray();
                 case "changes":
                     return JsonParser.parseString(String.valueOf(changes.get()));
+                case "relaySpotlight":
+                    // v2 1.4: the page found the field and drew the spotlight.
+                    return JsonParser.parseString("true");
                 case "tapInfo":
                     return JsonParser.parseString(tapInfo);
                 case "click":

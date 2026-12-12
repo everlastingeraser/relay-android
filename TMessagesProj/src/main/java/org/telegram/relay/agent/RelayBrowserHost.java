@@ -331,8 +331,8 @@ final class RelayBrowserHost implements AgentHost.Screens, ScriptRuntime.Host {
     }
 
     /**
-     * The Apps tab's Browser tile (B4): Relay's browser on a blank page with the address field focused (Telegram's
-     * address mode with its Recently Visited and Bookmarks lists); the blank start is not a visit. Main thread.
+     * The Apps tab's Browser tile (B4) and the drawer: Relay's browser on a blank page under the start page (browser v2:
+     * «Сейчас идёт», «Избранное», «Недавние»), without the keyboard; the blank start is not a visit. Main thread.
      */
     void openBrowserTile() {
         BaseFragment fragment = LaunchActivity.getSafeLastFragment();
@@ -344,7 +344,9 @@ final class RelayBrowserHost implements AgentHost.Screens, ScriptRuntime.Host {
         }
         final ArticleViewer viewer = fragment.createArticleViewer(false);
         viewer.open("about:blank");
-        focusAddress(viewer, 0);
+        // Browser v2 (docs/relay-browser-v2.md, 1.7): the start page over the blank page, and no keyboard on open (F11);
+        // the address bar is one tap away.
+        RelayBrowserV2.wantStartPage(viewer);
     }
 
     /** Opens the address mode once the page has its web view (at most 3 s). */

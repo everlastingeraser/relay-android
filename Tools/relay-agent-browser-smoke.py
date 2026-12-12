@@ -522,7 +522,8 @@ def run_all(a, device, base, token):
         json.dump(log, open(os.path.join(a.shots, "smoke-log.json"), "w"), indent=1, ensure_ascii=False)
         return 1
     state = device.remote("state").get("extra") or {}
-    check("the bar shows who drives", "is using this page" in (state.get("barView") or ""), state.get("barView"))
+    # Browser v2: the dock under the page says the step over «<bot> · on your phone» (English conversation) with ✋ and ■.
+    check("the dock shows who drives", "on your phone" in (state.get("barView") or "") or "на телефоне" in (state.get("barView") or ""), state.get("barView"))
     if a.offscreen:
         comp = device.remote("composer").get("extra") or {}
         check("offscreen: the shop is staged, the person's chat stays on top",

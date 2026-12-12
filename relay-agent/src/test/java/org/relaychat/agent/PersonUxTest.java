@@ -368,10 +368,11 @@ public class PersonUxTest {
         assertTrue(str(w, "outcome").contains("the person took the page over"));
         assertTrue(str(w, "handover_id").matches("pc-takeover-[0-9a-f-]{27}-botbotbo"));
         assertEquals("take_over", str(w, "handover_kind"));
-        assertTrue(a.ui.lastBar, a.ui.lastBar.startsWith("You have the page | Agent Browser waits until you give it back. | [Give back]"));
+        // v2 (English conversation): «✋ You have the page» over who waits, «Resume» alone (Stop is in the hold menu).
+        assertTrue(a.ui.lastBar, a.ui.lastBar.startsWith("✋ You have the page | Agent Browser waits until you resume | [Give back]"));
         JsonObject refused = run(plugin, "snapshot", null);
         assertEquals("person_in_control", str(refused, "error"));
-        assertTrue(a.ui.lastBar, a.ui.lastBar.contains("it asked 1 time."));
+        assertTrue(a.ui.lastBar, a.ui.lastBar.contains("asked 1 time"));
         assertFalse("no cover while the person has the page", a.ui.cover);
         assertTrue(a.session.giveBackPage());
         JsonObject next = run(plugin, "snapshot", null);
@@ -433,7 +434,7 @@ public class PersonUxTest {
                 return a.session.debugState().get("handedOver").getAsBoolean();
             }
         }, 3_000) || fail(r.result != null ? r.resultJson().toString() : a.session.debugState().toString()));
-        assertTrue(a.ui.lastBar, a.ui.lastBar.startsWith("Agent Browser handed you the page | Sign in\nTap Done when you're finished. | [Done]"));
+        assertTrue(a.ui.lastBar, a.ui.lastBar.startsWith("✋ Your turn | Agent Browser · on your phone | Sign in | [Done]"));
         a.session.stopAgent(false);
         assertTrue(Fakes.await(new Fakes.Condition() {
             @Override
