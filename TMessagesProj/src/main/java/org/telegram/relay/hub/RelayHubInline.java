@@ -177,7 +177,19 @@ public class RelayHubInline extends ViewGroup implements RelayHub.Listener {
 
     @Override
     public void hubChanged(int account) {
-        if (account == this.account) rebuild();
+        if (account != this.account) return;
+        rebuild();
+        // A card that joined, or one on screen that the bot just changed, is seen after its second on screen.
+        RelayHub hub = RelayHub.of(account);
+        if (revealedNow && hub != null) {
+            for (Card c : cards) {
+                if (c.widget != null && hub.store.layout().isFresh(c.widget)) {
+                    removeCallbacks(markSeen);
+                    postDelayed(markSeen, 1000);
+                    break;
+                }
+            }
+        }
     }
 
     /** The visible widgets, in the Hub's order: the composition's tiles (relevance), else the person's layout. */
