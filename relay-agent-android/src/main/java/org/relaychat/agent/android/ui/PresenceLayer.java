@@ -42,7 +42,8 @@ public final class PresenceLayer extends FrameLayout {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         setClipChildren(false);
         setContentDescription("relay-agent-presence");
-        glow = new EdgeGlow(context, theme.accent);
+        // Needs you is orange, as the dock and the request card are (iOS QA 2026-12-14, B15: the accent made it blue).
+        glow = new EdgeGlow(context, AgentBar.ATTENTION);
         addView(glow, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         pill = new AgentPill(context, theme);
         pill.setVisibility(GONE);

@@ -18,8 +18,9 @@ public class TypedAddressTest {
     @Test
     public void aBareHostGetsTheRootPath() {
         assertEquals("https://wikipedia.org/", TypedAddress.https("wikipedia.org"));
-        assertEquals("https://127.0.0.1:8893/", TypedAddress.https("127.0.0.1:8893"));
-        assertEquals("https://127.0.0.1:8893/index.html", TypedAddress.https("127.0.0.1:8893/index.html"));
+        // A local address opens over http (iOS QA 2026-12-14, B7).
+        assertEquals("http://127.0.0.1:8893/", TypedAddress.https("127.0.0.1:8893"));
+        assertEquals("http://127.0.0.1:8893/index.html", TypedAddress.https("127.0.0.1:8893/index.html"));
     }
 
     @Test
@@ -36,5 +37,18 @@ public class TypedAddressTest {
         assertNull(TypedAddress.https("   "));
         assertNull(TypedAddress.https("https://example.com/a"));
         assertNull(TypedAddress.https("/just/a/path"));
+    }
+
+    @Test
+    public void localAddressesAreLocal() {
+        org.junit.Assert.assertTrue(TypedAddress.isLocal("127.0.0.1:8895/dns.html"));
+        org.junit.Assert.assertTrue(TypedAddress.isLocal("localhost:3000"));
+        org.junit.Assert.assertTrue(TypedAddress.isLocal("192.168.1.1"));
+        org.junit.Assert.assertFalse(TypedAddress.isLocal("example.com"));
+        org.junit.Assert.assertFalse(TypedAddress.isLocal("300.1.1.1"));
+        org.junit.Assert.assertFalse(TypedAddress.isLocal("1.2.3"));
+        org.junit.Assert.assertFalse(TypedAddress.isLocal("http://127.0.0.1"));
+        org.junit.Assert.assertFalse(TypedAddress.isLocal(null));
+        assertEquals("https://example.com/", TypedAddress.https("example.com"));
     }
 }

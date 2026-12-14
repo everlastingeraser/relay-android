@@ -4496,6 +4496,12 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                             start = Math.min(sb.getSpanStart(spans[i]), start);
                             end = Math.max(sb.getSpanEnd(spans[i]), end);
                         }
+                        // Relay: a local address (127.0.0.1:8895/…, localhost:3000) opens over http; Uri.parse read its IP
+                        // as a scheme and nothing loaded (iOS QA 2026-12-14, B7).
+                        if (org.relaychat.agent.context.TypedAddress.isLocal(url)) {
+                            page.getWebView().loadUrl(org.relaychat.agent.context.TypedAddress.https(url));
+                            return;
+                        }
                         Uri uri = Utilities.uriParseSafe(url);
                         if (uri != null && TextUtils.equals(uri.getScheme(), "javascript")) return;
                         if (spans.length > 0 && start == 0 && end > 0 || uri != null && uri.getScheme() != null) {

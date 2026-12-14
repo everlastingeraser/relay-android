@@ -174,7 +174,7 @@ public final class TaskList extends FrameLayout {
             View dot = new View(c);
             GradientDrawable db = new GradientDrawable();
             db.setShape(GradientDrawable.OVAL);
-            db.setColor("attention".equals(r.state) ? theme.accent : "working".equals(r.state) ? AgentPill.BLUE : AgentPill.GREY);
+            db.setColor("attention".equals(r.state) ? AgentBar.ATTENTION : "working".equals(r.state) ? AgentPill.BLUE : AgentPill.GREY);
             db.setStroke(SheetTheme.dp(c, 2), theme.card);
             dot.setBackground(db);
             thumbBox.addView(dot, new LayoutParams(SheetTheme.dp(c, 11), SheetTheme.dp(c, 11), Gravity.BOTTOM | Gravity.END));
@@ -185,7 +185,7 @@ public final class TaskList extends FrameLayout {
             TextView title = text(c, 15, true, theme.primaryText);
             title.setText(r.title + (r.awake ? "  ⚡" : ""));
             texts.addView(title);
-            TextView line = text(c, 13, false, "attention".equals(r.state) ? theme.accent : theme.secondaryText);
+            TextView line = text(c, 13, false, "attention".equals(r.state) ? AgentBar.ATTENTION : theme.secondaryText);
             line.setText(r.line);
             texts.addView(line);
             row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
