@@ -44,6 +44,11 @@ public final class Executor {
             "open", "navigate", "snapshot", "click", "hover", "type", "select", "set_checked", "scroll", "scroll_to",
             "press", "back", "forward", "reload", "extract", "screenshot", "wait", "hand_over", "close", "status", "eval",
             "console"));
+    /**
+     * Actions whose result has no receipt of what they changed, so the executor does not look at the page before them:
+     * the reads, a screenshot and extract (hand_over keeps its look: it rings an element of it).
+     */
+    static final Set<String> WITHOUT_RECEIPT = new TreeSet<String>(Arrays.asList("snapshot", "status", "screenshot", "extract"));
     static final Set<String> SCROLL_DIRECTIONS = new TreeSet<String>(Arrays.asList("down", "up", "top", "bottom", "left", "right"));
     private static final Pattern ERROR_WORDS = Pattern.compile("\\b(required|invalid|incorrect|try again|error|must be|not match|wrong)\\b");
 
@@ -54,6 +59,9 @@ public final class Executor {
     /** The elements of the last observation sent, by index: what the agent's indexes name. */
     private Map<Integer, PageSnapshot.Element> shownElements = new HashMap<Integer, PageSnapshot.Element>();
     public volatile InputMode inputMode = InputMode.AUTO;
+    /** The agent's last viewport observation and the page's mark right after it: the look before the next action when the page has not moved since. */
+    private PageSnapshot lastSeen;
+    private String lastSeenMark;
     /** How the last click or press went in: synthetic, native, synthetic+native (debug state). */
     public volatile String lastInput = "";
 
@@ -118,8 +126,20 @@ public final class Executor {
             handOverRing = false;
             page.clearHighlight();
         }
-        boolean snapshotOnly = command.action.equals("snapshot");
-        PageSnapshot before = snapshotOnly ? null : page.observe(false, false);
+        // The executor's own look before acting, for the receipt ("2 new elements", "nothing visible changed"). Actions
+        // without a receipt skip it (PR #1: a snapshot walked the page twice; docs/relay-browser-speed.md).
+        PageSnapshot before;
+        if (WITHOUT_RECEIPT.contains(command.action)) {
+            before = null;
+        } else if (lastSeen != null && lastSeenMark != null && lastSeenMark.equals(page.pageMark())) {
+            // Nothing moved since the agent's last observation (no DOM change of the page's, same scroll, viewport and
+            // address): it is the look before this action, without walking the page again (docs/relay-browser-speed.md).
+            before = lastSeen;
+        } else {
+            before = page.observe(false, false);
+        }
+        lastSeen = null;
+        lastSeenMark = null;
         if (page.isFrozen()) {
             return frozenResult("the page stopped responding (its JavaScript is stuck)");
         }
@@ -299,6 +319,8 @@ public final class Executor {
             case "forward":
             case "reload": {
                 host.activity(command.action.equals("reload") ? "Reloading" : "Going " + command.action);
+                // The document shown now, so a slow load of the next one can end early (AgentPage.waitForLoad).
+                AgentPage.LoadState shown = page.loadState();
                 if (command.action.equals("back")) {
                     ok = runtime.canGoBack();
                     if (ok) runtime.goBack();
@@ -309,7 +331,7 @@ public final class Executor {
                     runtime.reload();
                 }
                 if (ok) {
-                    page.waitForLoad(20_000);
+                    page.waitForLoad(20_000, shown != null ? shown.document : null);
                     outcome = "went " + command.action + "." + navigatedNote(runtime, urlBefore);
                 } else {
                     outcome = "cannot go " + command.action + ": no history";
@@ -411,7 +433,7 @@ public final class Executor {
         result.imageJpeg = image;
         result.extra = extra;
         if (includeObservation) {
-            PageSnapshot after = observe(page, fullObservation, result, snapshotOnly && previousRefs != null);
+            PageSnapshot after = observe(page, fullObservation, result);
             if (runtime.isGone()) {
                 return closedItself(command, ok, outcome, extra);
             }
@@ -419,7 +441,7 @@ public final class Executor {
                 return frozenResult("the page stopped responding during " + command.action + " (its JavaScript is stuck)");
             }
             String action = command.action;
-            String changes = action.equals("snapshot") || action.equals("status") || action.equals("screenshot") ? "" : receipt(before, after, action);
+            String changes = before == null ? "" : receipt(before, after, action);
             if (!changes.isEmpty()) {
                 result.outcome += " (" + changes + ")";
             }
@@ -533,14 +555,22 @@ public final class Executor {
     static final Set<String> NATIVE_KEYS = new HashSet<String>(Arrays.asList("Enter", "Tab", "Escape", "Backspace", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Space"));
 
     /** Observes the page into {@code result} (observation, blockers) and remembers its elements. */
-    private PageSnapshot observe(AgentPage page, boolean full, AgentResult result, boolean allowReuse) {
-        PageSnapshot after = page.observe(full, true, allowReuse);
+    private PageSnapshot observe(AgentPage page, boolean full, AgentResult result) {
+        PageSnapshot after = page.observe(full, true);
         String observation = after.modelDescription(full ? 6000 : 1500, full ? 150 : 60, previousRefs);
         String sideways = page.sidewaysNote(after.elements.size());
         if (sideways != null) {
             observation += "\n" + sideways;
         }
         result.observation = observation;
+        if (!full) {
+            // Taken after the walk, so its own refs are in; the next action compares it with the page then.
+            lastSeenMark = page.pageMark();
+            lastSeen = lastSeenMark != null ? after : null;
+        } else {
+            lastSeen = null;
+            lastSeenMark = null;
+        }
         Set<String> refs = new HashSet<String>();
         Map<Integer, PageSnapshot.Element> shown = new HashMap<Integer, PageSnapshot.Element>();
         for (PageSnapshot.Element e : after.elements) {
@@ -795,6 +825,8 @@ public final class Executor {
 
     /** The page the agent saw is gone (closed, or the person had it): no stars, no labels from it. */
     public void forgetObservation() {
+        lastSeen = null;
+        lastSeenMark = null;
         previousRefs = null;
         shownElements = new HashMap<Integer, PageSnapshot.Element>();
     }
@@ -806,7 +838,7 @@ public final class Executor {
             return result;
         }
         AgentPage page = new AgentPage(runtime, clock);
-        observe(page, false, result, false);
+        observe(page, false, result);
         if (page.isFrozen()) {
             return frozenResult("the page stopped responding (its JavaScript is stuck)");
         }

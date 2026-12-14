@@ -519,100 +519,9 @@
     return { ok: true, matches: shown === norm(value), shown: isSecretField(host) ? '' : shown.slice(0, 80) };
   };
 
-  // Keep the last viewport snapshot in its own document. A repeat read can skip Gepetto's DOM walk when
-  // the document, rendered viewport and browser state still match. Actions always take a new snapshot.
-  var snapshotCache = null;
-  var snapshotObserver = null;
-  var SNAPSHOT_MAX_AGE_MS = 10000;
-
-  function watchSnapshotChanges() {
-    if (snapshotObserver) return;
-    function invalidate() { snapshotCache = null; }
-    snapshotObserver = new MutationObserver(invalidate);
-    snapshotObserver.observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
-    ['resize', 'scroll', 'load', 'pageshow', 'pagehide', 'visibilitychange', 'focusin', 'focusout',
-     'pointerover', 'pointerout', 'pointerdown', 'pointerup', 'input', 'change',
-     'animationstart', 'animationend', 'transitionrun', 'transitionend'].forEach(function (event) {
-      window.addEventListener(event, invalidate, true);
-    });
-    if (document.fonts) document.fonts.addEventListener('loadingdone', invalidate);
-  }
-
-  var ANIMATED_STYLE = /(?:animation|transition)\s*[-:]/i;
-  function snapshotStyleState(state, canReadAnimations) {
-    var budget = 120;
-    function readRules(rules) {
-      for (var i = 0; i < rules.length; i++) {
-        var rule = rules[i];
-        var css = rule.cssText;
-        if (--budget < 0 || css.length > 2000 || (!canReadAnimations && ANIMATED_STYLE.test(css))) return false;
-        if (rule.type === 4) state.push(matchMedia(rule.conditionText).matches);
-        else if (rule.type !== 1 && rule.type !== 5 && rule.type !== 12) return false;
-        if (rule.cssRules && !readRules(rule.cssRules)) return false;
-        state.push(css);
-      }
-      return true;
-    }
-    var sheets = Array.from(document.styleSheets).concat(Array.from(document.adoptedStyleSheets || []));
-    for (var i = 0; i < sheets.length; i++) {
-      var sheet = sheets[i], media = sheet.media.mediaText;
-      state.push(sheet.disabled, media, !media || matchMedia(media).matches);
-      // Reading cross-origin CSS fails. Fall through to a fresh observation in that case.
-      if (!readRules(sheet.cssRules)) return false;
-    }
-    return true;
-  }
-
-  function hasUntrackedAnimation(el) {
-    return ANIMATED_STYLE.test(el.getAttribute('style') || '') ||
-      el.getAttributeNames().some(function (name) { return name.indexOf('on') === 0; });
-  }
-
-  function snapshotState(opts) {
-    try {
-      var canReadAnimations = typeof document.getAnimations === 'function';
-      if (document.readyState !== 'complete' || !document.body ||
-          (canReadAnimations && document.getAnimations().length) ||
-          (document.fonts && document.fonts.status !== 'loaded') ||
-          document.querySelector('iframe,frame,embed,object,canvas,video,audio,[is],[popover],dialog,[contenteditable]') ||
-          document.fullscreenElement) return null;
-      // Older WebViews can verify script-free pages with no animated styles.
-      if (!canReadAnimations && (hasUntrackedAnimation(document.documentElement) || hasUntrackedAnimation(document.body) ||
-          document.querySelector('script, svg animate, svg animateMotion, svg animateTransform, svg set, [href^="javascript:" i]'))) return null;
-      var vv = window.visualViewport;
-      var state = [location.href, opts.maxElements, opts.textMax, opts.includeText, document.visibilityState,
-                   document.hasFocus(), window.innerWidth, window.innerHeight, window.scrollX, window.scrollY,
-                   vv && [vv.offsetLeft, vv.offsetTop, vv.width, vv.height, vv.scale]];
-      if (!snapshotStyleState(state, canReadAnimations)) return null;
-      var elements = document.body.getElementsByTagName('*');
-      if (elements.length > 2000 || document.body.shadowRoot) return null;
-      for (var i = 0; i < elements.length; i++) {
-        var el = elements[i], tag = el.localName;
-        if (el.shadowRoot || tag.indexOf('-') !== -1 || (tag === 'img' && !el.complete)) return null;
-        if (!canReadAnimations && hasUntrackedAnimation(el)) return null;
-        if (el.scrollLeft || el.scrollTop) state.push(i, el.scrollLeft, el.scrollTop);
-        // A script can update these properties without a DOM mutation or input event.
-        if (tag === 'input' || tag === 'textarea' || tag === 'select') {
-          if (el.type === 'hidden') continue;
-          if (el.type === 'file' || isSecretField(el) || el.value.length > 256) return null;
-          state.push(i, el.value, el.checked, el.indeterminate);
-          if (tag === 'select') state.push(Array.from(el.selectedOptions, function (o) { return o.index; }));
-        }
-      }
-      return JSON.stringify(state);
-    } catch (e) { return null; }
-  }
-
   // Gepetto lists a contenteditable element as a textarea but reads its value from .value, which it lacks:
   // report the text it holds as its value instead (never a secret's), and its label without that text.
   NS.snapshot = function (opts) {
-    var cacheable = opts && opts.forAgent && opts.viewportOnly;
-    if (cacheable) watchSnapshotChanges();
-    if (cacheable && opts.reuse && snapshotCache && snapshotObserver.takeRecords().length === 0 &&
-        performance.now() - snapshotCache.at <= SNAPSHOT_MAX_AGE_MS &&
-        snapshotState(opts) === snapshotCache.state) return snapshotCache.snapshot;
-    snapshotCache = null;
-    if (cacheable) snapshotObserver.takeRecords();
     var snap = baseSnapshot(opts);
     // Elements that reveal something only on CSS :hover get an index too (kind "hoverable"), in reading order.
     try {
@@ -642,17 +551,6 @@
       if (!el.getAttribute('aria-label')) entry.text = '';
       var hint = el.getAttribute('data-placeholder') || el.getAttribute('placeholder') || el.getAttribute('aria-placeholder');
       if (hint) entry.placeholder = hint.slice(0, 60);
-    }
-    if (cacheable) {
-      var state = snapshotState(opts);
-      // The DOM walk adds only its own reference attributes. Any other change during the walk
-      // makes the observation unsuitable for reuse.
-      var unchanged = snapshotObserver.takeRecords().every(function (m) {
-        return m.type === 'attributes' && m.attributeName === 'data-gep-ref';
-      });
-      if (state !== null && unchanged) {
-        snapshotCache = { state: state, snapshot: snap, at: performance.now() };
-      }
     }
     return snap;
   };
@@ -884,6 +782,29 @@
   NS.fieldValue = function (target) {
     var el = resolve(target);
     return el && typeof el.value === 'string' ? el.value : null;
+  };
+
+  // How long until the page has been quiet for quietMs (0: settled now; -1: the document is not ready). The native wait
+  // sleeps exactly that long instead of polling on a fixed beat (docs/relay-browser-speed.md); isSettled's rule.
+  NS.settleLeft = function (quietMs) {
+    quietMs = quietMs || 300;
+    if (document.readyState !== 'complete' && document.readyState !== 'interactive') return -1;
+    var q = NS.quietMs();
+    return q >= quietMs ? 0 : Math.ceil(quietMs - q);
+  };
+
+  // A load that runs long (docs/relay-browser-speed.md): which document this is (a new id in every document the scripts
+  // go into), whether it is parsed, and how long its DOM has been quiet.
+  var documentId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  NS.loadState = function () {
+    return { doc: documentId, parsed: document.readyState !== 'loading', quiet: Math.round(NS.quietMs()) };
+  };
+  // What the page is now, cheaply: this document, its own DOM changes so far (Gepetto's count: not the agent's refs and
+  // overlay), the scroll, the viewport and the address. Equal marks mean the agent's last look still shows it.
+  NS.pageMark = function () {
+    var vv = window.visualViewport;
+    return [documentId, NS.mutationCount(), Math.round(window.scrollX), Math.round(window.scrollY), window.innerWidth,
+            window.innerHeight, vv ? Math.round(vv.scale * 100) : 100, location.href].join('|');
   };
 
   NS.extras = true;

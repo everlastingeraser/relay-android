@@ -75,19 +75,12 @@ public final class AgentPage {
 
     /** {@code forAgent}: this observation goes to the agent, so its element numbers become the ones actions resolve. */
     public PageSnapshot observe(boolean full, boolean forAgent) {
-        return observe(full, forAgent, false);
-    }
-
-    public PageSnapshot observe(boolean full, boolean forAgent, boolean allowReuse) {
         JsonObject options = new JsonObject();
         options.addProperty("viewportOnly", !full);
         options.addProperty("maxElements", full ? 150 : 80);
         options.addProperty("textMax", full ? 8000 : 2000);
         options.addProperty("includeText", true);
         options.addProperty("forAgent", forAgent);
-        if (allowReuse && forAgent && !full && !runtime.isLoading()) {
-            options.addProperty("reuse", true);
-        }
         PageSnapshot snapshot = PageSnapshot.fromJson(call("snapshot", options));
         if (snapshot != null) {
             return snapshot;
@@ -104,7 +97,11 @@ public final class AgentPage {
         return out;
     }
 
-    /** Until the document has loaded and the DOM has been quiet for {@code quietMs}, or {@code timeoutMs} passes. */
+    /**
+     * Until the document has loaded and the DOM has been quiet for {@code quietMs}, or {@code timeoutMs} passes. Between
+     * looks it sleeps until the quiet window would close (the page says how long: extras {@code settleLeft}), at most
+     * 120 ms: the rule of a fixed 120 ms beat without overshooting it by up to a beat (docs/relay-browser-speed.md).
+     */
     public boolean waitForSettle(int quietMs, long timeoutMs) {
         long start = clock.elapsedMs();
         sleep(80);
@@ -113,16 +110,32 @@ public final class AgentPage {
                 // The window closed itself (a sign-in popup after Continue): nothing more will settle here.
                 return false;
             }
-            if (!runtime.isLoading() && isTrue(call("isSettled", quietMs))) {
-                return true;
+            long pause = 120;
+            if (!runtime.isLoading()) {
+                JsonElement left = call("settleLeft", quietMs);
+                if (left.isJsonPrimitive() && left.getAsJsonPrimitive().isNumber()) {
+                    long ms = left.getAsLong();
+                    if (ms == 0) {
+                        return true;
+                    }
+                    if (ms > 0) {
+                        pause = Math.min(Math.max(ms, SETTLE_MIN_PAUSE_MS), 120);
+                    }
+                } else if (isTrue(call("isSettled", quietMs))) {
+                    // A document whose extras predate settleLeft.
+                    return true;
+                }
             }
             if (stopWaiting != null && stopWaiting.stop()) {
                 return false;
             }
-            sleep(120);
+            sleep(pause);
         }
         return false;
     }
+
+    /** The shortest sleep between two looks at a page that is not quiet yet. */
+    static final long SETTLE_MIN_PAUSE_MS = 15;
 
     public boolean waitForSettle() {
         return waitForSettle(350, 8000);
@@ -130,23 +143,84 @@ public final class AgentPage {
 
     /** Loads {@code url} and waits for the page ({@code timeoutMs} for the load, then the settle). */
     public void load(String url, long timeoutMs) {
+        LoadState before = loadState();
         runtime.load(url);
-        waitForLoad(timeoutMs);
+        waitForLoad(timeoutMs, before != null ? before.document : null);
     }
 
     public void waitForLoad(long timeoutMs) {
+        waitForLoad(timeoutMs, null);
+    }
+
+    /** A load that has run this long without finishing may end the wait early (docs/relay-browser-speed.md). */
+    public static volatile long slowLoadAfterMs = 3000;
+    /** ... once its new document is parsed and its DOM has been quiet this long. */
+    public static final int SLOW_LOAD_QUIET_MS = 1000;
+
+    /**
+     * Until the page has loaded ({@code timeoutMs}), then the settle. A slow load ends early: once it has run for
+     * {@link #slowLoadAfterMs}, a new document (not {@code previousDocument}, the one shown before) that is parsed and
+     * has been quiet for {@link #SLOW_LOAD_QUIET_MS} is the page the agent reads, while its pictures, ads and trackers
+     * keep loading (measured: the load event of profi.ru came 9–36 s after its DOM was ready). A wait that cannot tell
+     * the documents apart (null, or the new one was already shown) waits for the load as before.
+     */
+    public void waitForLoad(long timeoutMs, String previousDocument) {
         long start = clock.elapsedMs();
+        String previous = previousDocument;
         // A load that just started may not have flipped isLoading yet.
         while (!runtime.isLoading() && clock.elapsedMs() - start < 1000) {
             sleep(50);
+        }
+        if (previous == null && runtime.isLoading()) {
+            // The document shown now: the one being left, unless the new one is in already (then nothing ends early).
+            LoadState now = loadState();
+            previous = now != null ? now.document : null;
         }
         while (runtime.isLoading() && clock.elapsedMs() - start < timeoutMs) {
             if (stopWaiting != null && stopWaiting.stop()) {
                 return;
             }
+            if (previous != null && clock.elapsedMs() - start >= slowLoadAfterMs) {
+                LoadState now = loadState();
+                if (now != null && !now.document.equals(previous) && now.parsed && now.quietMs >= SLOW_LOAD_QUIET_MS) {
+                    return;
+                }
+            }
             sleep(100);
         }
         waitForSettle(350, 5000);
+    }
+
+    /** The document the page script runs in (a new id in every new document), whether it is parsed, its quiet time. */
+    public static final class LoadState {
+        public final String document;
+        public final boolean parsed;
+        public final int quietMs;
+
+        LoadState(String document, boolean parsed, int quietMs) {
+            this.document = document;
+            this.parsed = parsed;
+            this.quietMs = quietMs;
+        }
+    }
+
+    public LoadState loadState() {
+        JsonElement r = call("loadState");
+        if (!r.isJsonObject()) return null;
+        String document = str(r.getAsJsonObject(), "doc");
+        if (document == null) return null;
+        JsonElement quiet = r.getAsJsonObject().get("quiet");
+        return new LoadState(document, isTrue(r.getAsJsonObject().get("parsed")),
+                quiet != null && quiet.isJsonPrimitive() && quiet.getAsJsonPrimitive().isNumber() ? quiet.getAsInt() : 0);
+    }
+
+    /**
+     * The page's state in one cheap call (its document, its own DOM changes, scroll, viewport, address): equal marks
+     * mean nothing on the page moved between them. Null when the page did not answer.
+     */
+    public String pageMark() {
+        JsonElement r = call("pageMark");
+        return r.isJsonPrimitive() && r.getAsJsonPrimitive().isString() ? r.getAsString() : null;
     }
 
     // MARK: Actions by index

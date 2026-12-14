@@ -34,6 +34,18 @@ final class Fakes {
         volatile boolean frozen;
         final List<String> calls = Collections.synchronizedList(new ArrayList<String>());
         volatile JsonObject snapshotOptions;
+        /** Every snapshot's options, in order. */
+        final List<JsonObject> snapshotCalls = Collections.synchronizedList(new ArrayList<JsonObject>());
+        /** What pageMark answers (null: no answer, as a page without the extras). */
+        volatile String mark;
+        /** What loadState answers, in order (the last one stays). */
+        final List<String> loadStates = Collections.synchronizedList(new ArrayList<String>());
+        /** The page loads until this time of {@link #clock} (-1: never loading). */
+        volatile long loadingUntilMs = -1;
+        volatile Clock clock;
+        volatile java.lang.Runnable onLoad;
+        /** What settleLeft answers next, in order (then 0: settled). */
+        final List<Integer> settleLeft = Collections.synchronizedList(new ArrayList<Integer>());
         final AtomicInteger changes = new AtomicInteger();
         /** Runs when the page is clicked (a popup's Continue that closes its window). */
         volatile java.lang.Runnable onClick;
@@ -61,10 +73,19 @@ final class Fakes {
             switch (function) {
                 case "snapshot":
                     snapshotOptions = args[0].getAsJsonObject();
+                    snapshotCalls.add(snapshotOptions);
                     return JsonParser.parseString("{\"url\":\"" + url + "\",\"title\":\"Shop\",\"elements\":[{\"index\":0,\"ref\":\"a-1\",\"kind\":\"button\",\"tag\":\"button\",\"text\":\"Buy\",\"box\":{\"x\":1,\"y\":2,\"w\":30,\"h\":20}}],"
                             + "\"scroll\":{\"y\":0,\"viewport\":800,\"total\":800},\"text\":\"Welcome\",\"readyState\":\"complete\",\"mutations\":1}");
                 case "isSettled":
                     return JsonParser.parseString("true");
+                case "pageMark":
+                    return mark == null ? com.google.gson.JsonNull.INSTANCE : new com.google.gson.JsonPrimitive(mark);
+                case "loadState": {
+                    String state = loadStates.isEmpty() ? null : (loadStates.size() > 1 ? loadStates.remove(0) : loadStates.get(0));
+                    return state == null ? com.google.gson.JsonNull.INSTANCE : JsonParser.parseString(state);
+                }
+                case "settleLeft":
+                    return JsonParser.parseString(String.valueOf(settleLeft.isEmpty() ? 0 : settleLeft.remove(0)));
                 case "blockers":
                 case "sideways":
                     return new JsonArray();
@@ -115,8 +136,8 @@ final class Fakes {
         @Override public boolean isFrozen() { return frozen; }
         @Override public String url() { return url; }
         @Override public String title() { return "Shop"; }
-        @Override public boolean isLoading() { return false; }
-        @Override public void load(String u) { url = u; }
+        @Override public boolean isLoading() { return loadingUntilMs >= 0 && (clock == null || clock.elapsedMs() < loadingUntilMs); }
+        @Override public void load(String u) { url = u; if (onLoad != null) onLoad.run(); }
         @Override public boolean canGoBack() { return false; }
         @Override public boolean canGoForward() { return false; }
         @Override public void goBack() { }

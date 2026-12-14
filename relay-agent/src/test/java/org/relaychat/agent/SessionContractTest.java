@@ -10,7 +10,6 @@ import org.relaychat.agent.wire.AgentCommand;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
@@ -69,33 +68,77 @@ public class SessionContractTest {
         assertTrue(a.session.deviceId().startsWith("android-"));
     }
 
+    /**
+     * PR #1 (docs/relay-browser-speed.md): a read walks the page once (no look before it, which has no receipt to give);
+     * an action still looks before it for its receipt. Reads ask for no reuse of an earlier walk.
+     */
     @Test
-    public void repeatedViewportSnapshotsCanReuseTheLastObservation() {
+    public void aReadWalksThePageOnceAndAnActionTwice() {
         FakePlugin plugin = new FakePlugin();
         Fakes.Device device = device("a", plugin);
         device.openPage();
         Fakes.Runtime runtime = device.screens.page.runtime;
 
         assertTrue(done(plugin.send(id(), "snapshot", null, 5_000)));
-        assertFalse(runtime.snapshotOptions.has("reuse"));
-
-        runtime.calls.clear();
+        runtime.snapshotCalls.clear();
         assertTrue(done(plugin.send(id(), "snapshot", null, 5_000)));
-        assertTrue(runtime.snapshotOptions.get("reuse").getAsBoolean());
-        assertEquals(1, Collections.frequency(runtime.calls, "snapshot"));
+        assertEquals(1, runtime.snapshotCalls.size());
+        assertTrue(runtime.snapshotCalls.get(0).get("forAgent").getAsBoolean());
+        assertFalse(runtime.snapshotCalls.get(0).has("reuse"));
 
         JsonObject full = new JsonObject();
         full.addProperty("full", true);
+        runtime.snapshotCalls.clear();
         assertTrue(done(plugin.send(id(), "snapshot", full, 5_000)));
-        assertFalse(runtime.snapshotOptions.has("reuse"));
-        assertFalse(runtime.snapshotOptions.get("viewportOnly").getAsBoolean());
+        assertEquals(1, runtime.snapshotCalls.size());
+        assertFalse(runtime.snapshotCalls.get(0).get("viewportOnly").getAsBoolean());
+
+        for (String read : Arrays.asList("status", "screenshot", "extract")) {
+            runtime.snapshotCalls.clear();
+            FakePlugin.Record r = plugin.send(id(), read, null, 5_000);
+            assertTrue(read, done(r));
+            int own = 0;
+            for (JsonObject o : runtime.snapshotCalls) if (!o.get("forAgent").getAsBoolean() && o.get("viewportOnly").getAsBoolean()) own++;
+            assertEquals(read + ": no look before it", 0, own);
+        }
 
         JsonObject click = new JsonObject();
         click.addProperty("index", 0);
+        runtime.snapshotCalls.clear();
         FakePlugin.Record result = plugin.send(id(), "click", click, 5_000);
         assertTrue(done(result));
         assertTrue(result.resultJson().get("ok").getAsBoolean());
-        assertFalse(runtime.snapshotOptions.has("reuse"));
+        assertEquals("the look before and the agent's observation", 2, runtime.snapshotCalls.size());
+        assertFalse(runtime.snapshotCalls.get(0).get("forAgent").getAsBoolean());
+        assertTrue(runtime.snapshotCalls.get(1).get("forAgent").getAsBoolean());
+    }
+
+    /**
+     * docs/relay-browser-speed.md: an action on a page that has not moved since the agent's last observation (same page
+     * mark) takes that observation as its look before, instead of walking the page again; a page that moved is walked.
+     */
+    @Test
+    public void anUnchangedPageIsNotWalkedAgainBeforeAnAction() {
+        FakePlugin plugin = new FakePlugin();
+        Fakes.Device device = device("a", plugin);
+        device.openPage();
+        Fakes.Runtime runtime = device.screens.page.runtime;
+        runtime.mark = "doc|1|0|0|390|844|100|https://shop.example/";
+        assertTrue(done(plugin.send(id(), "snapshot", null, 5_000)));
+
+        JsonObject click = new JsonObject();
+        click.addProperty("index", 0);
+        runtime.snapshotCalls.clear();
+        assertTrue(done(plugin.send(id(), "click", click, 5_000)));
+        assertEquals("only the agent's observation after the tap", 1, runtime.snapshotCalls.size());
+        assertTrue(runtime.snapshotCalls.get(0).get("forAgent").getAsBoolean());
+
+        // The page changed by itself since: the next action looks first.
+        runtime.mark = "doc|2|0|0|390|844|100|https://shop.example/";
+        runtime.snapshotCalls.clear();
+        assertTrue(done(plugin.send(id(), "click", click, 5_000)));
+        assertEquals(2, runtime.snapshotCalls.size());
+        assertFalse(runtime.snapshotCalls.get(0).get("forAgent").getAsBoolean());
     }
 
     /** One device claims; the other is refused (409 claimed_by_other_device), drops it and never runs it. */
