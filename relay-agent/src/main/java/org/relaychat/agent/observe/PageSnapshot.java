@@ -160,6 +160,8 @@ public final class PageSnapshot {
     public final String text;
     public final String readyState;
     public final int mutations;
+    /** Relay: the page's mark when this snapshot was taken (extras pageMark, in the same call), null from older scripts. */
+    public String mark;
 
     public PageSnapshot(String url, String title, List<Element> elements, boolean truncated, double scrollY, double viewportHeight,
                         double totalHeight, String text, String readyState, int mutations) {
@@ -286,9 +288,11 @@ public final class PageSnapshot {
             }
         }
         JsonObject scroll = dict.has("scroll") && dict.get("scroll").isJsonObject() ? dict.getAsJsonObject("scroll") : new JsonObject();
-        return new PageSnapshot(orEmpty(str(dict, "url")), orEmpty(str(dict, "title")), elements, bool(dict, "truncated", false),
+        PageSnapshot snapshot = new PageSnapshot(orEmpty(str(dict, "url")), orEmpty(str(dict, "title")), elements, bool(dict, "truncated", false),
                 num(scroll, "y"), num(scroll, "viewport"), num(scroll, "total"), orEmpty(str(dict, "text")),
                 orEmpty(str(dict, "readyState")), (int) num(dict, "mutations"));
+        snapshot.mark = str(dict, "mark");
+        return snapshot;
     }
 
     // MARK: Helpers

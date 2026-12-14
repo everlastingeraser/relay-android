@@ -80,6 +80,9 @@ public final class Executor {
             return AgentResult.ok("closed the browser");
         }
         if (command.action.equals("eval")) {
+            // The bot's code can change anything on the page: the next action looks again.
+            lastSeen = null;
+            lastSeenMark = null;
             return executeEval(command);
         }
         if (command.action.equals("console")) {
@@ -563,10 +566,10 @@ public final class Executor {
             observation += "\n" + sideways;
         }
         result.observation = observation;
-        if (!full) {
-            // Taken after the walk, so its own refs are in; the next action compares it with the page then.
-            lastSeenMark = page.pageMark();
-            lastSeen = lastSeenMark != null ? after : null;
+        if (!full && after.mark != null) {
+            // The mark taken in the same call as the walk; the next action compares the page with it.
+            lastSeenMark = after.mark;
+            lastSeen = after;
         } else {
             lastSeen = null;
             lastSeenMark = null;

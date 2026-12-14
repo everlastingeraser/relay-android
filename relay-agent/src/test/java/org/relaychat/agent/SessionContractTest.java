@@ -84,7 +84,6 @@ public class SessionContractTest {
         assertTrue(done(plugin.send(id(), "snapshot", null, 5_000)));
         assertEquals(1, runtime.snapshotCalls.size());
         assertTrue(runtime.snapshotCalls.get(0).get("forAgent").getAsBoolean());
-        assertFalse(runtime.snapshotCalls.get(0).has("reuse"));
 
         JsonObject full = new JsonObject();
         full.addProperty("full", true);

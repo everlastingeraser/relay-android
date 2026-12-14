@@ -75,7 +75,8 @@ final class Fakes {
                     snapshotOptions = args[0].getAsJsonObject();
                     snapshotCalls.add(snapshotOptions);
                     return JsonParser.parseString("{\"url\":\"" + url + "\",\"title\":\"Shop\",\"elements\":[{\"index\":0,\"ref\":\"a-1\",\"kind\":\"button\",\"tag\":\"button\",\"text\":\"Buy\",\"box\":{\"x\":1,\"y\":2,\"w\":30,\"h\":20}}],"
-                            + "\"scroll\":{\"y\":0,\"viewport\":800,\"total\":800},\"text\":\"Welcome\",\"readyState\":\"complete\",\"mutations\":1}");
+                            + "\"scroll\":{\"y\":0,\"viewport\":800,\"total\":800},\"text\":\"Welcome\",\"readyState\":\"complete\",\"mutations\":1"
+                            + (mark != null ? ",\"mark\":\"" + mark + "\"" : "") + "}");
                 case "isSettled":
                     return JsonParser.parseString("true");
                 case "pageMark":
