@@ -33,6 +33,7 @@ final class Fakes {
         volatile boolean freezeNext;
         volatile boolean frozen;
         final List<String> calls = Collections.synchronizedList(new ArrayList<String>());
+        volatile JsonObject snapshotOptions;
         final AtomicInteger changes = new AtomicInteger();
         /** Runs when the page is clicked (a popup's Continue that closes its window). */
         volatile java.lang.Runnable onClick;
@@ -59,6 +60,7 @@ final class Fakes {
             }
             switch (function) {
                 case "snapshot":
+                    snapshotOptions = args[0].getAsJsonObject();
                     return JsonParser.parseString("{\"url\":\"" + url + "\",\"title\":\"Shop\",\"elements\":[{\"index\":0,\"ref\":\"a-1\",\"kind\":\"button\",\"tag\":\"button\",\"text\":\"Buy\",\"box\":{\"x\":1,\"y\":2,\"w\":30,\"h\":20}}],"
                             + "\"scroll\":{\"y\":0,\"viewport\":800,\"total\":800},\"text\":\"Welcome\",\"readyState\":\"complete\",\"mutations\":1}");
                 case "isSettled":

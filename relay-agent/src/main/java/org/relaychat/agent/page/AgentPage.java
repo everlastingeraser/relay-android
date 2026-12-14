@@ -75,12 +75,19 @@ public final class AgentPage {
 
     /** {@code forAgent}: this observation goes to the agent, so its element numbers become the ones actions resolve. */
     public PageSnapshot observe(boolean full, boolean forAgent) {
+        return observe(full, forAgent, false);
+    }
+
+    public PageSnapshot observe(boolean full, boolean forAgent, boolean allowReuse) {
         JsonObject options = new JsonObject();
         options.addProperty("viewportOnly", !full);
         options.addProperty("maxElements", full ? 150 : 80);
         options.addProperty("textMax", full ? 8000 : 2000);
         options.addProperty("includeText", true);
         options.addProperty("forAgent", forAgent);
+        if (allowReuse && forAgent && !full && !runtime.isLoading()) {
+            options.addProperty("reuse", true);
+        }
         PageSnapshot snapshot = PageSnapshot.fromJson(call("snapshot", options));
         if (snapshot != null) {
             return snapshot;

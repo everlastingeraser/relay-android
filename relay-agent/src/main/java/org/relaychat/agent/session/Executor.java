@@ -118,7 +118,8 @@ public final class Executor {
             handOverRing = false;
             page.clearHighlight();
         }
-        PageSnapshot before = page.observe(false, false);
+        boolean snapshotOnly = command.action.equals("snapshot");
+        PageSnapshot before = snapshotOnly ? null : page.observe(false, false);
         if (page.isFrozen()) {
             return frozenResult("the page stopped responding (its JavaScript is stuck)");
         }
@@ -410,7 +411,7 @@ public final class Executor {
         result.imageJpeg = image;
         result.extra = extra;
         if (includeObservation) {
-            PageSnapshot after = observe(page, fullObservation, result);
+            PageSnapshot after = observe(page, fullObservation, result, snapshotOnly && previousRefs != null);
             if (runtime.isGone()) {
                 return closedItself(command, ok, outcome, extra);
             }
@@ -532,8 +533,8 @@ public final class Executor {
     static final Set<String> NATIVE_KEYS = new HashSet<String>(Arrays.asList("Enter", "Tab", "Escape", "Backspace", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Space"));
 
     /** Observes the page into {@code result} (observation, blockers) and remembers its elements. */
-    private PageSnapshot observe(AgentPage page, boolean full, AgentResult result) {
-        PageSnapshot after = page.observe(full, true);
+    private PageSnapshot observe(AgentPage page, boolean full, AgentResult result, boolean allowReuse) {
+        PageSnapshot after = page.observe(full, true, allowReuse);
         String observation = after.modelDescription(full ? 6000 : 1500, full ? 150 : 60, previousRefs);
         String sideways = page.sidewaysNote(after.elements.size());
         if (sideways != null) {
@@ -805,7 +806,7 @@ public final class Executor {
             return result;
         }
         AgentPage page = new AgentPage(runtime, clock);
-        observe(page, false, result);
+        observe(page, false, result, false);
         if (page.isFrozen()) {
             return frozenResult("the page stopped responding (its JavaScript is stuck)");
         }

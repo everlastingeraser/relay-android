@@ -10,6 +10,7 @@ import org.relaychat.agent.wire.AgentCommand;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
@@ -66,6 +67,35 @@ public class SessionContractTest {
         assertTrue(res.get("observation").getAsString().startsWith("URL: https://shop.example/\nTITLE: Shop\nSCROLL: the whole page is visible\nELEMENTS (1):\n[0]<button>Buy</button>"));
         assertEquals("asked once", 1, a.ui.asked.get());
         assertTrue(a.session.deviceId().startsWith("android-"));
+    }
+
+    @Test
+    public void repeatedViewportSnapshotsCanReuseTheLastObservation() {
+        FakePlugin plugin = new FakePlugin();
+        Fakes.Device device = device("a", plugin);
+        device.openPage();
+        Fakes.Runtime runtime = device.screens.page.runtime;
+
+        assertTrue(done(plugin.send(id(), "snapshot", null, 5_000)));
+        assertFalse(runtime.snapshotOptions.has("reuse"));
+
+        runtime.calls.clear();
+        assertTrue(done(plugin.send(id(), "snapshot", null, 5_000)));
+        assertTrue(runtime.snapshotOptions.get("reuse").getAsBoolean());
+        assertEquals(1, Collections.frequency(runtime.calls, "snapshot"));
+
+        JsonObject full = new JsonObject();
+        full.addProperty("full", true);
+        assertTrue(done(plugin.send(id(), "snapshot", full, 5_000)));
+        assertFalse(runtime.snapshotOptions.has("reuse"));
+        assertFalse(runtime.snapshotOptions.get("viewportOnly").getAsBoolean());
+
+        JsonObject click = new JsonObject();
+        click.addProperty("index", 0);
+        FakePlugin.Record result = plugin.send(id(), "click", click, 5_000);
+        assertTrue(done(result));
+        assertTrue(result.resultJson().get("ok").getAsBoolean());
+        assertFalse(runtime.snapshotOptions.has("reuse"));
     }
 
     /** One device claims; the other is refused (409 claimed_by_other_device), drops it and never runs it. */
