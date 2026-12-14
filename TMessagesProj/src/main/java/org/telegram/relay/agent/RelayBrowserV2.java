@@ -125,7 +125,9 @@ public final class RelayBrowserV2 {
     public static String favoriteMenuTitle(String url) {
         if (isBlank(url) || !StartPageModel.isWebSite(url)) return null;
         int account = UserConfig.selectedAccount;
-        AgentStrings s = strings(account);
+        // The menu's other rows are Telegram's (English: LocaleController.relayKeepOnlyEnglish): this one follows
+        // Telegram's language too, never the conversation's (iOS QA 2026-12-14: a mixed-language menu).
+        AgentStrings s = new AgentStrings(org.relaychat.agent.browserkit.AgentLanguage.EN);
         return favorites(account).contains(url) ? s.removeFromFavorites() : s.addToFavorites();
     }
 
@@ -163,6 +165,16 @@ public final class RelayBrowserV2 {
     private static final WeakHashMap<ArticleViewer, StartPageView> SHOWN = new WeakHashMap<ArticleViewer, StartPageView>();
     private static final WeakHashMap<ArticleViewer, Long> OPENED_AT = new WeakHashMap<ArticleViewer, Long>();
     private static boolean refreshing;
+
+    /**
+     * Whether the browser shows its start page now: the address field then opens over it without Telegram's address
+     * list (which covered the start page with an «about:blank» row and Telegram's recents; iOS QA 2026-12-14). The start
+     * page already lists the person's favourites and sites.
+     */
+    public static boolean showsStartPage(ArticleViewer viewer) {
+        StartPageView view = viewer != null ? SHOWN.get(viewer) : null;
+        return view != null && view.getParent() != null;
+    }
 
     /** The browser shows the start page while it is blank (RelayBrowserHost.openBrowserTile). */
     static void wantStartPage(ArticleViewer viewer) {

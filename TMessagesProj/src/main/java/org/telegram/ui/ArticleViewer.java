@@ -4399,7 +4399,8 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             protected void onAddressingProgress(float progress) {
                 super.onAddressingProgress(progress);
                 if (addressBarList != null) {
-                    addressBarList.setOpenProgress(progress);
+                    // Relay: over the start page the field opens alone; the start page stays (it lists the sites).
+                    addressBarList.setOpenProgress(org.telegram.relay.agent.RelayBrowserV2.showsStartPage(ArticleViewer.this) ? 0f : progress);
                 }
                 if (sheet != null) {
                     sheet.checkNavColor();
@@ -16171,6 +16172,9 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                 goBack();
                 return true;
             }
+            // Relay: Back on a page an agent drives asks «Minimize / Stop the task», as ✕ does (close ≠ stop; iOS QA
+            // 2026-12-14: Back skipped the question).
+            if (org.telegram.relay.agent.RelayBrowserV2.onClose(ArticleViewer.this)) return true;
             relayBackDismiss = true; // Relay
             dismiss(false);
             return true;
