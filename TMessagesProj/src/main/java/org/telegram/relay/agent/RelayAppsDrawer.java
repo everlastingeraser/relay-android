@@ -1426,6 +1426,12 @@ public final class RelayAppsDrawer extends FrameLayout implements RelayAppCard.O
         }
 
         @Override
+        public void onScrollStateChanged(int state) {
+            super.onScrollStateChanged(state);
+            if (state == SCROLL_STATE_IDLE) listSettled();
+        }
+
+        @Override
         protected float getBottomFadingEdgeStrength() {
             return 0f;
         }
@@ -2255,7 +2261,7 @@ public final class RelayAppsDrawer extends FrameLayout implements RelayAppCard.O
         for (AppsDrawerModel.Item i : order) {
             if (liveCapable(i, layout)) capable.add(i.key);
         }
-        List<String> want = AppsDrawerModel.liveWidgets(order, capable, promotedLive);
+        List<String> want = AppsDrawerModel.liveWidgets(order, capable, promotedLive, onScreenWidgets());
         // Pages no longer picked go first (the cap holds while new ones are made).
         for (java.util.Iterator<Map.Entry<String, Live>> it = live.entrySet().iterator(); it.hasNext(); ) {
             Live l = it.next().getValue();
@@ -2377,6 +2383,29 @@ public final class RelayAppsDrawer extends FrameLayout implements RelayAppCard.O
         live.clear();
         liveHolder.removeAllViews();
         for (View v : tileViews()) if (v instanceof WidgetView) ((WidgetView) v).liveChanged();
+    }
+
+    /** The widget tiles the list shows now (any part on screen). */
+    private Set<String> onScreenWidgets() {
+        Set<String> out = new HashSet<>();
+        android.graphics.Rect r = new android.graphics.Rect();
+        for (View v : tileViews()) {
+            if (v instanceof WidgetView && ((WidgetView) v).item != null && v.isShown() && v.getGlobalVisibleRect(r)) out.add(((WidgetView) v).item.key);
+        }
+        return out;
+    }
+
+    /** The list came to rest: an interactive tile on screen that still shows its picture gets a page now. */
+    private void listSettled() {
+        LayoutState layout = apps.sync.layout();
+        for (String key : onScreenWidgets()) {
+            if (live.containsKey(key)) continue;
+            WidgetView v = widgetViewOf(key);
+            if (v != null && v.item != null && liveCapable(v.item, layout)) {
+                syncLive();
+                return;
+            }
+        }
     }
 
     private WidgetView widgetViewOf(String key) {

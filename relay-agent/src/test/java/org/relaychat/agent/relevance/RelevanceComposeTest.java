@@ -540,7 +540,7 @@ public class RelevanceComposeTest {
                 Map<String, Object> it = (Map<String, Object>) io;
                 List<String> sizes = new ArrayList<String>();
                 for (Object z : (List<Object>) it.get("sizes")) sizes.add((String) z);
-                items.add(hub((String) it.get("id"), (String) it.get("bot"), sizes, (String) it.get("size")).pinned(Boolean.TRUE.equals(it.get("pinned"))));
+                items.add(hub((String) it.get("id"), (String) it.get("bot"), sizes, (String) it.get("size")).pinned(Boolean.TRUE.equals(it.get("pinned"))).fresh(Boolean.TRUE.equals(it.get("fresh"))));
             }
             Map<String, Relex.Verdict> vs = new java.util.HashMap<String, Relex.Verdict>();
             Map<String, Object> vj = (Map<String, Object>) c.get("verdicts");

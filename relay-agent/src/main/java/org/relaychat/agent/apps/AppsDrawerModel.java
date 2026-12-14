@@ -227,6 +227,15 @@ public final class AppsDrawerModel {
      * rule's own picks goes.
      */
     public static List<String> liveWidgets(List<Item> widgets, java.util.Set<String> liveCapable, List<String> promoted) {
+        return liveWidgets(widgets, liveCapable, promoted, null);
+    }
+
+    /**
+     * As above, with the widgets {@code onScreen} now (the list at rest) right after the promoted ones, before the rest in
+     * drawer order (iOS {@code RelayAppsDrawerLiveWidgets.liveKeys(onScreen:)}, QA 2026-12-14: a fifth interactive widget
+     * scrolled to showed its picture, and the first tap on its button did nothing).
+     */
+    public static List<String> liveWidgets(List<Item> widgets, java.util.Set<String> liveCapable, List<String> promoted, java.util.Set<String> onScreen) {
         List<String> out = new ArrayList<String>();
         if (widgets == null || liveCapable == null) return out;
         java.util.Set<String> shown = new java.util.HashSet<String>();
@@ -237,6 +246,13 @@ public final class AppsDrawerModel {
             for (String key : promoted) {
                 if (out.size() >= MAX_LIVE_WIDGETS) break;
                 if (key != null && shown.contains(key) && !out.contains(key)) out.add(key);
+            }
+        }
+        if (onScreen != null) {
+            for (Item it : widgets) {
+                if (out.size() >= MAX_LIVE_WIDGETS) break;
+                if (it == null || !shown.contains(it.key) || out.contains(it.key) || !onScreen.contains(it.key)) continue;
+                out.add(it.key);
             }
         }
         for (Item it : widgets) {

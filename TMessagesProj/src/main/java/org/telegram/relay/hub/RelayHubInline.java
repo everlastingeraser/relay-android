@@ -313,6 +313,9 @@ public class RelayHubInline extends ViewGroup implements RelayHub.Listener {
         revealedNow = true;
         RelayHub hub = RelayHub.of(account);
         if (hub == null || cards.isEmpty()) return;
+        // New cards (SPEC.md §4 "Hub composition: new cards") count as seen after about a second on screen.
+        removeCallbacks(markSeen);
+        postDelayed(markSeen, 1000);
         if (hub.store.rev() > hub.store.seenRev()) {
             hub.store.markSeen();
             RelayHub.notifyChanged(account);
@@ -321,8 +324,19 @@ public class RelayHubInline extends ViewGroup implements RelayHub.Listener {
         hub.live.revealed("inline");
     }
 
+    private final Runnable markSeen = this::markShownSeen;
+
+    private void markShownSeen() {
+        RelayHub hub = RelayHub.of(account);
+        if (!revealedNow || hub == null || !isShown()) return;
+        List<HubWidget> shown = new ArrayList<>();
+        for (Card c : cards) if (c.widget != null) shown.add(c.widget);
+        if (hub.store.layout().markSeen(shown)) RelayHub.notifyChanged(account);
+    }
+
     /** The band is scrolled away: the spans are free again (a live value that changes one takes effect at the next reveal). */
     public void concealed() {
+        removeCallbacks(markSeen);
         if (!revealedNow && frozenSpans.isEmpty()) return;
         revealedNow = false;
         boolean had = !frozenSpans.isEmpty();
@@ -503,6 +517,8 @@ public class RelayHubInline extends ViewGroup implements RelayHub.Listener {
 
         Card(Context c) {
             super(c);
+            // Telegram's list press feedback (QA 2026-12-14, iOS H9: the cards did not react to a touch).
+            setForeground(Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_listSelector), RelayHubCardPainter.RADIUS_DP, RelayHubCardPainter.RADIUS_DP));
             setOnClickListener(v -> tapped());
             setOnLongClickListener(v -> {
                 longPressed = true; // the rest of this gesture is not a drag of the list

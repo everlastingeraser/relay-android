@@ -383,4 +383,19 @@ public class HubLayoutTest {
         }
         assertEquals("{\"chat\":true}", Util.toJson(HubLink.DEFAULT.toJson()));
     }
+
+    /** SPEC.md §4 "Hub composition: new cards": the first list is not news; a new card is new until seen; persisted. */
+    @Test
+    public void newCardsUntilSeen() {
+        HubLayout l = layout();
+        HubWidget a = widget("b1", "a", T0), n = widget("b1", "n", T0 + 1000);
+        assertFalse("nothing is new before the first list", l.isFresh(a));
+        l.noteList(java.util.Collections.singletonList(a));
+        assertFalse("the first list is not news", l.isFresh(a));
+        l.noteList(Arrays.asList(a, n));
+        assertTrue("a posted card is new", l.isFresh(n));
+        assertTrue(l.markSeen(java.util.Collections.singletonList(n)));
+        assertFalse(l.isFresh(n));
+        assertFalse("kept across a relaunch", layout().isFresh(n));
+    }
 }

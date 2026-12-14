@@ -79,6 +79,11 @@ public final class HubLayout {
     private boolean smart = true;
     /** The relevance targets shown at the last open (stickiness, the arrival dot). */
     private final List<String> lastShown = new ArrayList<String>();
+    /**
+     * What the person has seen of each card ({@link #seenKey}); null until the first list on this device, which is not
+     * news (SPEC.md §4 "Hub composition: new cards", iOS {@code RelayHubLayoutState.seen}).
+     */
+    private Map<String, String> seen;
 
     public HubLayout(FileStore files, String path, Clock clock) {
         this.files = files;
@@ -125,6 +130,54 @@ public final class HubLayout {
                 if (e.isJsonPrimitive() && e.getAsJsonPrimitive().isString()) lastShown.add(e.getAsString());
             }
         }
+        JsonElement sn = o.get("seen");
+        if (sn != null && sn.isJsonObject()) {
+            seen = new java.util.HashMap<String, String>();
+            for (Map.Entry<String, JsonElement> e : sn.getAsJsonObject().entrySet()) {
+                if (e.getValue().isJsonPrimitive()) seen.put(e.getKey(), e.getValue().getAsString());
+            }
+        }
+    }
+
+    /**
+     * What the person sees of a card: created (a new created_at) or its content changed by the bot (html_rev,
+     * data_rev); for a live card only a re-post or a new template (its own checks are not news).
+     */
+    public static String seenKey(HubWidget w) {
+        return w.live != null ? w.createdAt + "|" + w.htmlRev : w.createdAt + "|" + w.htmlRev + "|" + w.dataRev;
+    }
+
+    /** The cards the person has not seen since the bot made or changed them (none before the first list). */
+    public synchronized boolean isFresh(HubWidget w) {
+        return seen != null && !seenKey(w).equals(seen.get(w.id));
+    }
+
+    /** The first list on this device: everything in it starts seen. Later lists: forget cards no longer there. */
+    public synchronized void noteList(List<HubWidget> widgets) {
+        if (seen == null) {
+            seen = new java.util.HashMap<String, String>();
+            for (HubWidget w : widgets) seen.put(w.id, seenKey(w));
+            save();
+            return;
+        }
+        java.util.Set<String> ids = new java.util.HashSet<String>();
+        for (HubWidget w : widgets) ids.add(w.id);
+        if (seen.keySet().retainAll(ids)) save();
+    }
+
+    /** These cards were on screen about a second: seen. True when anything changed. */
+    public synchronized boolean markSeen(List<HubWidget> shown) {
+        if (seen == null) seen = new java.util.HashMap<String, String>();
+        boolean changed = false;
+        for (HubWidget w : shown) {
+            String key = seenKey(w);
+            if (!key.equals(seen.get(w.id))) {
+                seen.put(w.id, key);
+                changed = true;
+            }
+        }
+        if (changed) save();
+        return changed;
     }
 
     public synchronized boolean smart() {
@@ -355,6 +408,11 @@ public final class HubLayout {
         JsonArray ls = new JsonArray();
         for (String t : lastShown) ls.add(t);
         o.add("lastShown", ls);
+        if (seen != null) {
+            JsonObject sn = new JsonObject();
+            for (Map.Entry<String, String> e : seen.entrySet()) sn.addProperty(e.getKey(), e.getValue());
+            o.add("seen", sn);
+        }
         return o;
     }
 }

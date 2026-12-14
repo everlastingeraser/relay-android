@@ -75,6 +75,10 @@ public class AppsDrawerTest {
         // detent (or not live-capable) counts for nothing.
         assertEquals(java.util.Arrays.asList("widget:a6/w", "widget:a0/w", "widget:a2/w", "widget:a3/w"),
                 AppsDrawerModel.liveWidgets(order, interactive, java.util.Arrays.asList("widget:a6/w", "widget:gone/w", "widget:a1/w")));
+        // QA 2026-12-14 (iOS H8): the list at rest with a5 and a6 on screen: they get pages first (then the promoted, then
+        // drawer order), so the first tap on a scrolled-to widget's button works.
+        assertEquals(java.util.Arrays.asList("widget:a5/w", "widget:a6/w", "widget:a0/w", "widget:a2/w"),
+                AppsDrawerModel.liveWidgets(order, interactive, null, new java.util.HashSet<String>(java.util.Arrays.asList("widget:a5/w", "widget:a6/w", "widget:a1/w"))));
         // At half only the top widgets are candidates: a promoted More widget waits for full.
         assertEquals(java.util.Arrays.asList("widget:a0/w", "widget:a2/w"),
                 AppsDrawerModel.liveWidgets(order.subList(0, 4), interactive, java.util.Arrays.asList("widget:a6/w")));
