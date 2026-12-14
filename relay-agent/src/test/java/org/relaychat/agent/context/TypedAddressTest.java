@@ -46,6 +46,8 @@ public class TypedAddressTest {
         org.junit.Assert.assertTrue(TypedAddress.isLocal("192.168.1.1"));
         org.junit.Assert.assertFalse(TypedAddress.isLocal("example.com"));
         org.junit.Assert.assertFalse(TypedAddress.isLocal("300.1.1.1"));
+        org.junit.Assert.assertFalse(TypedAddress.isLocal("8.8.8.8"));
+        org.junit.Assert.assertTrue(TypedAddress.isLocal("printer.local"));
         org.junit.Assert.assertFalse(TypedAddress.isLocal("1.2.3"));
         org.junit.Assert.assertFalse(TypedAddress.isLocal("http://127.0.0.1"));
         org.junit.Assert.assertFalse(TypedAddress.isLocal(null));

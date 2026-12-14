@@ -47,16 +47,21 @@ public final class TypedAddress {
             if (i >= 0 && i < cut) cut = i;
         }
         String host = t.substring(0, cut);
-        if (host.equals("localhost")) return true;
+        if (host.equals("localhost") || (host.endsWith(".local") && host.length() > ".local".length())) return true;
         String[] parts = host.split("\\.", -1);
         if (parts.length != 4) return false;
-        for (String part : parts) {
+        int[] octets = new int[4];
+        for (int p = 0; p < 4; p++) {
+            String part = parts[p];
             if (part.isEmpty() || part.length() > 3) return false;
             for (int i = 0; i < part.length(); i++) {
                 if (part.charAt(i) < '0' || part.charAt(i) > '9') return false;
             }
-            if (Integer.parseInt(part) > 255) return false;
+            octets[p] = Integer.parseInt(part);
+            if (octets[p] > 255) return false;
         }
-        return true;
+        // Loopback, private and link-local only: a public IP keeps https.
+        return octets[0] == 127 || octets[0] == 10 || (octets[0] == 192 && octets[1] == 168)
+            || (octets[0] == 169 && octets[1] == 254) || (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31);
     }
 }
