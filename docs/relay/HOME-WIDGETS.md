@@ -28,14 +28,17 @@ Apps-widget pictures (`snapshot` draws its title and «iOS-only for now»), no `
 
 - **Data.** The store keeps the server's list in `files/relay-home/<user>/home.json` and the queued taps in `ops.json`.
   It pulls `GET v1/home` (then `?if_rev=<rev>`, usually a 304) at connect, foreground, every `home_changed` (a remove
-  drops its card at once), opening the list, ↻, and the job. 404 = an older plugin (no cards), 401/403 = «No access».
+  drops its card at once), opening the list, ↻, and the job. 404 = an older plugin: the feature flag goes off, cards
+  already read are kept and drawn (a passing 404 erases nothing); 401/403 = «No access». A store being signed out is
+  closed first: a request finishing after the logout writes nothing back.
   Every change redraws all placed widgets (coalesced 250 ms).
 - **Which card.** Each app widget id stores the Mattermost user, server and card id (`bot.slug`, review decision 10: a
   re-posted slug revives the widget). The pin's success callback sets it. A widget placed without a choice (the
   launcher's picker skips the configuration: `configuration_optional`) takes the person's «Add to Home Screen» pick of
   the last 10 minutes, else the newest card, and **keeps it**, so it never follows a later default (iOS's P0 finding);
   «Reconfigure» (the pencil) opens the list.
-- **Sizes.** Small below 180 dp wide; large from 300 dp tall; else medium. On API 31+ all three RemoteViews go to the
+- **Sizes.** Small below 250 dp wide (a 2×2 stays small on wide-cell launchers; the medium scoreboard's ± need
+  ~215 dp); large from 300 dp tall; else medium. On API 31+ all three RemoteViews go to the
   launcher (`RemoteViews(Map<SizeF, RemoteViews>)`) and it picks per size; below, the bucket comes from the options
   (portrait: min width, max height). Measured on the Pixel launcher (API 36): 2×2 = 172×233 dp (small), 4×2 =
   360×233 dp (medium), 4×4 = 360×483 dp (large).
@@ -48,12 +51,23 @@ Apps-widget pictures (`snapshot` draws its title and «iOS-only for now»), no `
   (medium/large), caption.
 - **Stamp.** The data's own time (`checked_at` when newer, else `updated_at`), never the render time; past
   `stale_after` (2 × `every` for live cards) the stamp is orange (#FF9500) and the body dims to 70 %.
+- **Redraws on their own.** After every pass an inexact `AlarmManager.set(RTC)` broadcast (`ACTION_REDRAW`) is set for
+  the earliest moment a widget changes by itself: midnight while a stamp says «today», a card's stale moment, Relay's
+  auto-lock moment.
+- **Passcode.** While Relay is locked (a passcode set and the app locked, or the auto-lock time since the last pause
+  passed: Telegram's `needShowPasscode` rule) every widget shows its title and «Unlock Relay to see this widget»; no
+  values reach the launcher. Locking, unlocking, turning the passcode off and pausing (the auto-lock moment) redraw.
 - **Taps.** The body opens Relay at the card's link (`RelayHubPanel.openLink`, the Hub card's code: app, URL, post,
   else the bot's chat) after the passcode, switching to the widget's account; a removed card opens its bot's chat; a
-  signed-out widget just opens Relay. ↻ pulls (and sends queued taps). ± queues an op (UUID), redraws that widget at
-  once, then posts all of the card's queued ops; 400/404/409 drop them, no answer / 429 / 5xx keep them for the next
-  pull, tap, or job; ops older than a day are dropped.
-- **States.** «Widget removed · Long-press to edit» (card gone), «No access · Sign in to Relay» (signed out or 401),
+  signed-out widget just opens Relay. ↻ pulls (and sends queued taps). ± queues an op (UUID) on the tap's own thread
+  (no wait behind a pull on the lane), redraws that widget at once, then sends the card's queued ops in requests of at
+  most 50 (the server refuses more whole); 400/404/409 drop that request's ops, 429 / 5xx stop that card, no answer
+  stops all; the rest goes with the next pull, tap or job; ops older than a day are dropped. A scoreboard widget uses
+  its own root layout with the body built in (`relay_home_widget_score.xml`), so an update reapplies onto the same
+  views and a quick second tap is not lost (with the body added per update, 1 of 5 fast taps was lost on the Pixel
+  launcher). Every view state is therefore set both ways (the stale stamp is its own view).
+- **States.** The chosen title alone while the account's list was never read on this device (not «removed»);
+  «Widget removed · Long-press to edit» (card gone), «No access · Sign in to Relay» (signed out or 401),
   «Ask a bot to make a widget» (no card to show), «This server has no Home Screen widgets yet» (404).
 - **Look.** Telegram's widget palette (`widget_name` #212121 text, #8B8D8F secondary, white / #1C1C1E card,
   `app_widget_background_corner_radius` = the system radius on API 31+), tones ok #34C759, warn #FF9500,
@@ -72,6 +86,8 @@ Apps-widget pictures (`snapshot` draws its title and «iOS-only for now»), no `
   the choice is stored per widget id at first draw, so it cannot move.
 - **No `chart`/`snapshot`/pictures, no lock screen, no widget push** (v1 scope). Live cards show the bot's/last
   checked values with their honest time; the phone does not run their source app for home cards (same as iOS v1).
+- **Pin preview** carries no bitmap (no spark): the pin request is one binder call. A pin callback's request code is
+  per card, so two pins asked in a row keep their own cards. `onRestored` moves the cards to the new widget ids.
 - **Job id** `0x52484D45` (1380470085). A force-stop cancels it; the next connect with widgets placed schedules it again.
 - **Telegram's Chats/Contacts widgets** are still in the launcher's list next to «Bot widget» (pre-existing in the
   fork; not part of this change).
@@ -105,6 +121,12 @@ Apps-widget pictures (`snapshot` draws its title and «iOS-only for now»), no `
   - Signed out → «No access · Sign in to Relay» on every widget; signed in again → cards back (`28-signed-out-*`,
     `29-signed-in-again`). Stale stamp (`stale_after` 60 s): `30-stale`.
 
+- Review fixes (follow-up commit), re-checked on the emulator: 8 fast + taps → +8 on the server (`r10`, `r11`); 55
+  taps offline → 55 queued, online ↻ → 50 sent, the other 5 after the server's 10 s window (`r12`, `r13`); a 2×2 with
+  the scoreboard is small, no ± (`r1`, `r10`); passcode lock → «Unlock Relay to see this widget» on every widget, unlock
+  → values back (`r14-locked`, `r15-unlocked`); a 60 s `stale_after` turns orange by the alarm alone, nothing touched
+  (`r16-fresh`, `r17-stale-by-alarm`).
+
 ### Not tested
 
 - The manual-steps dialog (the Pixel launcher can pin); launchers other than Pixel; API < 31 (single RemoteViews
@@ -112,6 +134,7 @@ Apps-widget pictures (`snapshot` draws its title and «iOS-only for now»), no `
   is JVM-tested); the «Ask a bot» and «no Home Screen widgets» states on a device (rules JVM-tested); the passcode
   wait before a tap opens the card; two accounts; a 30-minute job firing on its own (forced with
   `cmd jobscheduler run -f`). The chat button was verified before its URL check became exact
-  (`HomeWidgetRules.parseAdd`, JVM-tested); the recheck on the final build was cut short.
+  (`HomeWidgetRules.parseAdd`, JVM-tested); the recheck on the final build was cut short. The midnight rollover by the
+  alarm (the same mechanism as the stale moment, checked); `onRestored`; the logout race (JVM-tested on the store).
 - The emulator was a new AVD `relay-hw-api36` (`~/relay-builds/home-widgets/avd/` on Mojo): `relay-api36` was already
   running for another task on port 5600, and a second instance of an AVD needs every instance read-only.

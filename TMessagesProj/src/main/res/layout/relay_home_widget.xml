@@ -72,6 +72,18 @@
                 android:textColor="@color/relay_home_secondary"
                 android:textSize="12sp" />
 
+            <!-- The same stamp past stale_after (a colour cannot be set from a resource below API 31). -->
+            <TextView
+                android:id="@+id/relay_home_stamp_stale"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#FF9500"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
             <ImageView
                 android:id="@+id/relay_home_refresh"
                 android:layout_width="28dp"

@@ -104,12 +104,16 @@ public final class RelayHome {
             if (session == null) {
                 if (h != null) {
                     instances[account] = null;
+                    h.store.close();
                     h.lane.shutdownNow();
                 }
                 return null;
             }
             if (h != null && session.userId.equals(h.userId) && session.serverUrl.equals(h.serverUrl)) return h;
-            if (h != null) h.lane.shutdownNow();
+            if (h != null) {
+                h.store.close();
+                h.lane.shutdownNow();
+            }
             RelayAccount ra = RelayAccount.get(account);
             if (ra == null) return null;
             h = new RelayHome(account, session, ra.client);
@@ -164,7 +168,12 @@ public final class RelayHome {
             h = instances[account];
             instances[account] = null;
         }
-        if (h != null) h.lane.shutdownNow();
+        if (h != null) {
+            // A pull or a send past its network call must not write the files back after they are deleted.
+            h.store.close();
+            h.lane.shutdownNow();
+        }
+        RelayHomeUi.forgetAccount(account);
         try {
             if (userId != null) files().delete(HomeStore.dirOf(userId));
         } catch (Throwable t) {
@@ -175,7 +184,8 @@ public final class RelayHome {
 
     // MARK: The lane
 
-    public void onLane(Runnable r) {
+    /** Runs {@code r} on the account's lane; false when the lane is shut (signed out). */
+    public boolean onLane(Runnable r) {
         try {
             lane.execute(() -> {
                 try {
@@ -184,8 +194,9 @@ public final class RelayHome {
                     Log.w(TAG, "[" + account + "] lane: " + t);
                 }
             });
+            return true;
         } catch (RuntimeException ignore) {
-            // stopped
+            return false; // stopped
         }
     }
 
@@ -208,13 +219,14 @@ public final class RelayHome {
     /** Runs {@code r} on the lane and waits up to {@code timeoutMs} (a broadcast's or a job's background work). */
     boolean runAndWait(Runnable r, long timeoutMs) {
         final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-        onLane(() -> {
+        boolean queued = onLane(() -> {
             try {
                 r.run();
             } finally {
                 done.countDown();
             }
         });
+        if (!queued) return false; // signed out: nothing to wait for
         try {
             return done.await(timeoutMs, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
@@ -243,6 +255,45 @@ public final class RelayHome {
         AndroidUtilities.runOnUIThread(redraw, 250);
     }
 
+    /**
+     * Relay's passcode lock is on now (Telegram's rule, {@code AndroidUtilities.needShowPasscode} without its
+     * foreground part): a passcode is set and the app is locked, or the auto-lock time since the last pause has
+     * passed. Widgets then show no values (docs relay-home-widgets.md D9, review decision 11).
+     */
+    public static boolean lockedNow() {
+        try {
+            org.telegram.messenger.SharedConfig.loadConfig();
+            if (org.telegram.messenger.SharedConfig.passcodeHash.length() == 0) return false;
+            if (org.telegram.messenger.SharedConfig.appLocked) return true;
+            int uptime = (int) (android.os.SystemClock.elapsedRealtime() / 1000);
+            int paused = org.telegram.messenger.SharedConfig.lastPauseTime;
+            int autoLock = org.telegram.messenger.SharedConfig.autoLockIn;
+            return paused != 0 && (autoLock != 0 && paused + autoLock <= uptime || uptime + 5 < paused);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** When the auto-lock will lock Relay (wall ms), or 0: not pending (no passcode, locked already, in front). */
+    public static long lockAt() {
+        try {
+            org.telegram.messenger.SharedConfig.loadConfig();
+            int paused = org.telegram.messenger.SharedConfig.lastPauseTime;
+            int autoLock = org.telegram.messenger.SharedConfig.autoLockIn;
+            if (org.telegram.messenger.SharedConfig.passcodeHash.length() == 0 || org.telegram.messenger.SharedConfig.appLocked || paused == 0 || autoLock == 0) return 0;
+            long inMs = ((long) (paused + autoLock) - android.os.SystemClock.elapsedRealtime() / 1000) * 1000L;
+            return inMs > 0 ? System.currentTimeMillis() + inMs + 1000 : 0;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    /** Relay locked or unlocked with its passcode: the widgets hide or show their values. */
+    public static void onLockChanged(String why) {
+        AndroidUtilities.cancelRunOnUIThread(redraw);
+        AndroidUtilities.runOnUIThread(() -> RelayHomeWidgetProvider.updateAll(ApplicationLoader.applicationContext, why), 100);
+    }
+
     /** A card of this account by bot and slug (the chat button), or null. */
     public HomeCard card(String bot, String slug) {
         return store.card(bot + "." + slug);
@@ -264,6 +315,8 @@ public final class RelayHome {
         }
         o.add("accounts", accounts);
         o.add("widgets", RelayHomeWidgetConfig.debugState(ApplicationLoader.applicationContext));
+        o.addProperty("locked", lockedNow());
+        o.addProperty("nextRedraw", RelayHomeWidgetProvider.nextRedraw);
         return o;
     }
 }

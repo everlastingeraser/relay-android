@@ -34,6 +34,10 @@ final class FakeHomePlugin implements PluginTransport {
     int actionStatus;
     /** The action is applied but its answer never arrives (a timeout after the server wrote it). */
     volatile boolean loseActionAnswer;
+    /** The server's clock for its 50 ops / 10 s per card limit; null: no limit. */
+    org.relaychat.agent.session.Clock clock;
+    /** Per card: when each taken op arrived (the rate window). */
+    final Map<String, List<Long>> opTimes = new LinkedHashMap<String, List<Long>>();
     long now = 1_765_800_000_000L;
     final List<String> requests = Collections.synchronizedList(new ArrayList<String>());
     final List<String> bodies = Collections.synchronizedList(new ArrayList<String>());
@@ -98,6 +102,17 @@ final class FakeHomePlugin implements PluginTransport {
                 if (card == null) return json(404, new JsonObject());
                 if (!"scoreboard".equals(Util.str(card, "template"))) return json(409, new JsonObject());
                 JsonObject in = JsonParser.parseString(new String(body, StandardCharsets.UTF_8)).getAsJsonObject();
+                int count = in.getAsJsonArray("ops").size();
+                // home.go: more than 50 ops in one request is refused whole; more than 50 per card in 10 s is a 429.
+                if (count > 50) return json(400, new JsonObject());
+                if (clock != null) {
+                    List<Long> times = opTimes.get(id);
+                    if (times == null) opTimes.put(id, times = new ArrayList<Long>());
+                    long t = clock.wallMs();
+                    for (int i = times.size() - 1; i >= 0; i--) if (t - times.get(i) >= 10_000) times.remove(i);
+                    if (times.size() + count > 50) return json(429, new JsonObject());
+                    for (int i = 0; i < count; i++) times.add(t);
+                }
                 JsonArray applied = new JsonArray();
                 JsonArray duplicate = new JsonArray();
                 JsonObject fields = card.getAsJsonObject("fields");

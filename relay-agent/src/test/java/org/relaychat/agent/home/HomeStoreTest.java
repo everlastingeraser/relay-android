@@ -99,7 +99,52 @@ public class HomeStoreTest {
         // The known list asks with if_rev; a plugin without the route answers 404 either way.
         assertFalse(store.refresh("old"));
         assertFalse(store.supported());
-        assertTrue(store.cards().isEmpty());
+        assertTrue(store.unsupported());
+        // A passing 404 keeps what was read (only the feature flag moves); the next good answer clears the flag.
+        assertEquals(2, store.cards().size());
+        plugin.listStatus = 0;
+        store.refresh("back");
+        assertTrue(store.supported());
+    }
+
+    @Test
+    public void sixtyOfflineTapsGoInRequestsOfFiftyAtMost() {
+        plugin.clock = clock;
+        store.refresh("first");
+        plugin.offline = true;
+        for (int i = 0; i < 60; i++) store.score("b1.pickleball", 0, 1);
+        assertEquals(60, store.drainOps());
+        assertEquals("Мы 60 : 0 Они", store.card("b1.pickleball").content().line());
+        plugin.offline = false;
+        // 50 go at once; the next 10 meet the server's 50 ops / 10 s (429) and wait, none dropped.
+        assertEquals(10, store.drainOps());
+        assertEquals(50, scoreOnServer(0));
+        assertEquals("Мы 60 : 0 Они", store.card("b1.pickleball").content().line());
+        for (String body : plugin.bodies) {
+            if (body.contains("op_id")) assertTrue(body.split("op_id", -1).length - 1 <= HomeStore.MAX_OPS_PER_REQUEST);
+        }
+        clock.advance(10_001);
+        assertEquals(0, store.drainOps());
+        assertEquals(60, scoreOnServer(0));
+        assertEquals("Мы 60 : 0 Они", store.card("b1.pickleball").content().line());
+    }
+
+    @Test
+    public void aSignedOutStoreWritesNothing() {
+        store.refresh("first");
+        store.score("b1.pickleball", 0, 1);
+        store.close();
+        files.delete(HomeStore.dirOf("user-1"));
+        // A request that was on its way when the person signed out finishes after the delete.
+        store.refresh("late");
+        store.drainOps();
+        store.score("b1.pickleball", 0, 1);
+        assertFalse(files.exists(HomeStore.dirOf("user-1") + "/home.json"));
+        assertFalse(files.exists(HomeStore.dirOf("user-1") + "/ops.json"));
+    }
+
+    int scoreOnServer(int side) {
+        return plugin.cards.get("b1.pickleball").getAsJsonObject("fields").getAsJsonArray("sides").get(side).getAsJsonObject().get("score").getAsInt();
     }
 
     @Test
@@ -109,7 +154,7 @@ public class HomeStoreTest {
         assertFalse(store.refresh("revoked"));
         assertTrue(store.unauthorized());
         assertEquals(2, store.cards().size());
-        assertEquals(HomeWidgetRules.State.SIGNED_OUT, HomeWidgetRules.state("b1.parcel", true, store.unauthorized(), false, store.card("b1.parcel")));
+        assertEquals(HomeWidgetRules.State.SIGNED_OUT, HomeWidgetRules.state("b1.parcel", true, store.unauthorized(), false, true, false, store.card("b1.parcel")));
         plugin.listStatus = 0;
         store.refresh("back");
         assertFalse(store.unauthorized());

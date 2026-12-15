@@ -82,6 +82,11 @@ public final class RelayHomeUi {
         return true;
     }
 
+    /** Logout: a tap waiting for the passcode for that account does not open anything. */
+    static void forgetAccount(int account) {
+        if (pendingAccount == account) pendingAccount = -1;
+    }
+
     /** LaunchActivity.onResume (after the passcode, too): a waiting tap goes now. */
     public static void resumed() {
         if (pendingAccount >= 0) poll();
@@ -184,7 +189,8 @@ public final class RelayHomeUi {
                     cb.putExtra(RelayHomeWidgetProvider.EXTRA_CARD, card.id);
                     cb.putExtra(RelayHomeWidgetProvider.EXTRA_TITLE, card.title);
                     int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
-                    PendingIntent success = PendingIntent.getBroadcast(ctx, 7001, cb, flags);
+                    // One callback per card: two pins asked in a row keep their own cards.
+                    PendingIntent success = PendingIntent.getBroadcast(ctx, (session.userId + "|" + card.id).hashCode(), cb, flags);
                     Bundle extras = new Bundle();
                     extras.putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview(ctx, card));
                     pinned = m.requestPinAppWidget(new ComponentName(ctx, RelayHomeWidgetProvider.class), extras, success);
@@ -211,6 +217,8 @@ public final class RelayHomeUi {
         m.card = card;
         m.now = System.currentTimeMillis();
         m.strings = RelayHomeStrings.current();
+        // The pin request carries the views in one binder call (~512 KB at most): no bitmap in the preview.
+        m.preview = true;
         return RelayHomeWidgetViews.build(ctx, m, HomeWidgetRules.Size.MEDIUM);
     }
 

@@ -42,6 +42,8 @@ public final class HomeStore {
     public static final String EVENT = "custom_org.relaychat.browser_home_changed";
     public static final int REQUEST_TIMEOUT_MS = 15_000;
     public static final int ACTION_TIMEOUT_MS = 6_000;
+    /** The server takes at most 50 ops in a request (and 50 per card in 10 s; more answers 429). */
+    public static final int MAX_OPS_PER_REQUEST = 50;
 
     private final PluginTransport transport;
     private final FileStore files;
@@ -53,6 +55,8 @@ public final class HomeStore {
     private final List<HomeOps.Op> ops = new ArrayList<HomeOps.Op>();
     private long rev;
     private int feature;
+    /** Signed out: nothing is written any more (a request past its network call must not bring the files back). */
+    private boolean closed;
     private long fetchedAt;
     private boolean unauthorized;
     private String lastStatus = "";
@@ -97,6 +101,7 @@ public final class HomeStore {
     }
 
     private void saveLocked() {
+        if (closed) return; // signed out: the files are being deleted
         JsonObject o = new JsonObject();
         o.addProperty("feature", feature);
         o.addProperty("rev", rev);
@@ -109,9 +114,15 @@ public final class HomeStore {
     }
 
     private void saveOpsLocked() {
+        if (closed) return;
         JsonObject o = new JsonObject();
         o.add("ops", HomeOps.toJson(ops));
         files.write(dir + "/ops.json", Util.toBytes(o));
+    }
+
+    /** Signs the store out: no file is written after this (the caller deletes the folder). */
+    public synchronized void close() {
+        closed = true;
     }
 
     private void changed() {
@@ -234,9 +245,10 @@ public final class HomeStore {
                 lastStatus = "unchanged";
                 ok = true;
             } else if (r.status == 404) {
-                notify = feature >= 0 || !cards.isEmpty();
+                // An older plugin (or a passing 404): no home widgets there now. The cards kept are still drawn; a
+                // widget without one says the server has none.
+                notify = feature >= 0;
                 feature = -1;
-                cards.clear();
                 saveLocked();
                 lastStatus = "no home widgets (404)";
                 ok = false;
@@ -333,9 +345,11 @@ public final class HomeStore {
     }
 
     /**
-     * Sends the queued taps, one request per card ({@code POST v1/home/widgets/{bot}/{slug}/action {ops}}): 200 drops
-     * the ops the server took ({@code applied} + {@code duplicate}) and takes its fields; 400/404/409 drop the card's
-     * ops; no answer, 429 or 5xx keep them for later. Ops older than a day go unsent. The number of ops left.
+     * Sends the queued taps per card, at most {@link #MAX_OPS_PER_REQUEST} ops a request (the server refuses a bigger
+     * one whole) and in order ({@code POST v1/home/widgets/{bot}/{slug}/action {ops}}): 200 drops the ops the server
+     * took ({@code applied} + {@code duplicate}) and takes its fields, and the card's next ops go; 400/404/409 drop the
+     * ops of that request; 429 or 5xx stop that card (the rest stays queued, the other cards go); no answer stops
+     * everything. Ops older than a day go unsent. The number of ops left.
      */
     public int drainOps() {
         List<String> order;
@@ -353,48 +367,59 @@ public final class HomeStore {
             for (HomeOps.Op op : ops) ids.add(op.card);
             order = new ArrayList<String>(ids);
         }
+        cards:
         for (String id : order) {
-            List<HomeOps.Op> batch;
-            synchronized (this) {
-                batch = HomeOps.of(ops, id);
-            }
             String[] parts = HomeCard.splitId(id);
-            if (batch.isEmpty()) continue;
             if (parts == null) {
                 drop(id, null);
                 continue;
             }
-            JsonObject body = new JsonObject();
-            JsonArray wire = new JsonArray();
-            for (HomeOps.Op op : batch) wire.add(op.wire());
-            body.add("ops", wire);
-            PluginTransport.Response r = transport.request("POST", "v1/home/widgets/" + parts[0] + "/" + parts[1] + "/action", Util.toBytes(body), ACTION_TIMEOUT_MS);
-            if (r == null) {
-                note("action " + id + ": no answer (" + batch.size() + " kept)");
-                break; // offline: the rest waits too
-            }
-            note("action " + id + ": " + r.status + " (" + batch.size() + " ops)");
-            if (r.status == 200) {
-                JsonObject answer = r.json();
-                Set<String> done = new LinkedHashSet<String>();
-                readStrings(answer.get("applied"), done);
-                readStrings(answer.get("duplicate"), done);
+            Set<String> sent = new java.util.HashSet<String>();
+            while (true) {
+                List<HomeOps.Op> batch = new ArrayList<HomeOps.Op>();
                 synchronized (this) {
-                    for (int i = ops.size() - 1; i >= 0; i--) {
-                        if (done.contains(ops.get(i).opId)) ops.remove(i);
-                    }
-                    saveOpsLocked();
-                    HomeCard c = cards.get(id);
-                    JsonElement f = answer.get("fields");
-                    long dataRev = Util.num(answer, "data_rev", 0);
-                    if (c != null && f != null && f.isJsonObject() && dataRev >= c.dataRev) {
-                        cards.put(id, c.withFields(f.getAsJsonObject(), dataRev, Util.num(answer, "updated_at", 0)));
-                        saveLocked();
+                    if (closed) break cards;
+                    for (HomeOps.Op op : HomeOps.of(ops, id)) {
+                        // An op the server neither applied nor called a duplicate is not sent twice in one drain.
+                        if (batch.size() < MAX_OPS_PER_REQUEST && !sent.contains(op.opId)) batch.add(op);
                     }
                 }
-                changed();
-            } else if (r.status == 400 || r.status == 404 || r.status == 409) {
-                drop(id, batch);
+                if (batch.isEmpty()) break;
+                for (HomeOps.Op op : batch) sent.add(op.opId);
+                JsonObject body = new JsonObject();
+                JsonArray wire = new JsonArray();
+                for (HomeOps.Op op : batch) wire.add(op.wire());
+                body.add("ops", wire);
+                PluginTransport.Response r = transport.request("POST", "v1/home/widgets/" + parts[0] + "/" + parts[1] + "/action", Util.toBytes(body), ACTION_TIMEOUT_MS);
+                if (r == null) {
+                    note("action " + id + ": no answer (" + batch.size() + " kept)");
+                    break cards; // offline: the rest waits too
+                }
+                note("action " + id + ": " + r.status + " (" + batch.size() + " ops)");
+                if (r.status == 200) {
+                    JsonObject answer = r.json();
+                    Set<String> done = new LinkedHashSet<String>();
+                    readStrings(answer.get("applied"), done);
+                    readStrings(answer.get("duplicate"), done);
+                    synchronized (this) {
+                        for (int i = ops.size() - 1; i >= 0; i--) {
+                            if (done.contains(ops.get(i).opId)) ops.remove(i);
+                        }
+                        saveOpsLocked();
+                        HomeCard c = cards.get(id);
+                        JsonElement f = answer.get("fields");
+                        long dataRev = Util.num(answer, "data_rev", 0);
+                        if (c != null && f != null && f.isJsonObject() && dataRev >= c.dataRev) {
+                            cards.put(id, c.withFields(f.getAsJsonObject(), dataRev, Util.num(answer, "updated_at", 0)));
+                            saveLocked();
+                        }
+                    }
+                    changed();
+                } else if (r.status == 400 || r.status == 404 || r.status == 409) {
+                    drop(id, batch);
+                } else {
+                    break; // 429, 5xx: this card waits for the next drain
+                }
             }
         }
         synchronized (this) {

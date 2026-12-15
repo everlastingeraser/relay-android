@@ -11,8 +11,11 @@ import java.net.URLDecoder;
 public final class HomeWidgetRules {
     public enum Size { SMALL, MEDIUM, LARGE }
 
-    /** Narrower than this is a small widget (two launcher cells). */
-    public static final int MEDIUM_MIN_WIDTH_DP = 180;
+    /**
+     * Narrower than this is a small widget: a 2×2 on a wide-cell launcher stays small (172 dp on the Pixel launcher,
+     * up to ~230 dp elsewhere; the medium scoreboard's ± need ~215 dp), a 4×2 (360 dp on the Pixel) is medium.
+     */
+    public static final int MEDIUM_MIN_WIDTH_DP = 250;
     /**
      * At least this tall (and not narrow) is a large widget. A 4×2 widget on the Pixel launcher is about 220 dp tall (a
      * medium, though taller than iOS's), a 4×3 about 330 dp.
@@ -42,18 +45,27 @@ public final class HomeWidgetRules {
         /** The chosen card is gone (deleted, expired, its bot removed): «Widget removed · Long-press to edit». */
         REMOVED,
         /** The server has no home widgets (an older plugin). */
-        UNSUPPORTED
+        UNSUPPORTED,
+        /** The account's list has not been read yet on this device: the chosen title alone, nothing claimed. */
+        LOADING,
+        /** Relay is locked with its passcode: «Unlock Relay to see this widget», no values. */
+        LOCKED
     }
 
     /**
      * What a placed widget shows. {@code chosen}: the card id the widget was set to (null: none, and there was none to
-     * take as the default); {@code signedIn}: its account has a session here; the store's answers otherwise.
+     * take as the default); {@code signedIn}: its account has a session here; {@code loaded}: the list was read on this
+     * device (else a missing card is not «removed» yet); {@code locked}: Relay's passcode lock is on now; the store's
+     * answers otherwise. A card kept from before an older server's 404 is still drawn.
      */
-    public static State state(String chosen, boolean signedIn, boolean unauthorized, boolean unsupported, HomeCard card) {
+    public static State state(String chosen, boolean signedIn, boolean unauthorized, boolean unsupported, boolean loaded, boolean locked, HomeCard card) {
         if (!signedIn || unauthorized) return State.SIGNED_OUT;
+        if (locked) return State.LOCKED;
+        if (card != null) return State.CARD;
         if (unsupported) return State.UNSUPPORTED;
+        if (!loaded) return State.LOADING;
         if (chosen == null) return State.EMPTY;
-        return card != null ? State.CARD : State.REMOVED;
+        return State.REMOVED;
     }
 
     /** {@code relay://home/add?bot=<bot>&slug=<slug>} → {bot, slug}; null when it is not one. */

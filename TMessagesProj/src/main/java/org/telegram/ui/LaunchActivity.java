@@ -1481,6 +1481,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             selectAnimatedEmojiDialog = null;
         }
         SharedConfig.appLocked = true;
+        if (org.telegram.relay.RelayConfig.ENABLED) org.telegram.relay.home.RelayHome.onLockChanged("locked"); // Relay: widgets hide their values
         if (SecretMediaViewer.hasInstance() && SecretMediaViewer.getInstance().isVisible()) {
             SecretMediaViewer.getInstance().closePhoto(false, false);
         } else if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
@@ -8496,6 +8497,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             SharedConfig.lastPauseTime = 0;
         }
         SharedConfig.saveConfig();
+        // Relay: the Home Screen widgets learn the auto-lock moment (docs/relay/HOME-WIDGETS.md).
+        if (org.telegram.relay.RelayConfig.ENABLED && SharedConfig.passcodeHash.length() != 0) org.telegram.relay.home.RelayHome.onLockChanged("pause");
     }
 
     public void addOverlayPasscodeView(PasscodeView overlay) {

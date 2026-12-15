@@ -150,7 +150,10 @@ public class HomeContentTest {
         assertEquals(HomeWidgetRules.Size.SMALL, HomeWidgetRules.size(140, 150));
         assertEquals(HomeWidgetRules.Size.SMALL, HomeWidgetRules.size(140, 400));
         assertEquals(HomeWidgetRules.Size.MEDIUM, HomeWidgetRules.size(300, 150));
-        assertEquals("a Pixel 4x2", HomeWidgetRules.Size.MEDIUM, HomeWidgetRules.size(355, 221));
+        assertEquals("a Pixel 4x2", HomeWidgetRules.Size.MEDIUM, HomeWidgetRules.size(360, 233));
+        assertEquals("a Pixel 2x2", HomeWidgetRules.Size.SMALL, HomeWidgetRules.size(172, 233));
+        assertEquals("a wide-cell 2x2", HomeWidgetRules.Size.SMALL, HomeWidgetRules.size(230, 230));
+        assertEquals("a Pixel 4x4", HomeWidgetRules.Size.LARGE, HomeWidgetRules.size(360, 483));
         assertEquals(HomeWidgetRules.Size.LARGE, HomeWidgetRules.size(300, 320));
         assertEquals(HomeWidgetRules.Size.MEDIUM, HomeWidgetRules.size(0, 0));
     }
@@ -158,11 +161,18 @@ public class HomeContentTest {
     @Test
     public void widgetStates() {
         HomeCard card = HomeCard.fromView(FakeHomePlugin.view("b", "s", "T", "stat", json("{\"value\":1}"), 1));
-        assertEquals(HomeWidgetRules.State.CARD, HomeWidgetRules.state("b.s", true, false, false, card));
-        assertEquals(HomeWidgetRules.State.REMOVED, HomeWidgetRules.state("b.s", true, false, false, null));
-        assertEquals(HomeWidgetRules.State.EMPTY, HomeWidgetRules.state(null, true, false, false, null));
-        assertEquals(HomeWidgetRules.State.SIGNED_OUT, HomeWidgetRules.state("b.s", false, false, false, card));
-        assertEquals(HomeWidgetRules.State.UNSUPPORTED, HomeWidgetRules.state("b.s", true, false, true, null));
+        assertEquals(HomeWidgetRules.State.CARD, HomeWidgetRules.state("b.s", true, false, false, true, false, card));
+        assertEquals(HomeWidgetRules.State.REMOVED, HomeWidgetRules.state("b.s", true, false, false, true, false, null));
+        assertEquals(HomeWidgetRules.State.EMPTY, HomeWidgetRules.state(null, true, false, false, true, false, null));
+        assertEquals(HomeWidgetRules.State.SIGNED_OUT, HomeWidgetRules.state("b.s", false, false, false, true, false, card));
+        assertEquals(HomeWidgetRules.State.UNSUPPORTED, HomeWidgetRules.state("b.s", true, false, true, true, false, null));
+        // A card kept from before an older server's 404 is still drawn.
+        assertEquals(HomeWidgetRules.State.CARD, HomeWidgetRules.state("b.s", true, false, true, true, false, card));
+        // The list not read yet on this device: not «removed».
+        assertEquals(HomeWidgetRules.State.LOADING, HomeWidgetRules.state("b.s", true, false, false, false, false, null));
+        // Relay's passcode lock hides every value; signed out still wins (nothing to unlock).
+        assertEquals(HomeWidgetRules.State.LOCKED, HomeWidgetRules.state("b.s", true, false, false, true, true, card));
+        assertEquals(HomeWidgetRules.State.SIGNED_OUT, HomeWidgetRules.state("b.s", false, false, false, true, true, card));
     }
 
     @Test

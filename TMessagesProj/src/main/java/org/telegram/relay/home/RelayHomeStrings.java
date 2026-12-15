@@ -53,6 +53,10 @@ final class RelayHomeStrings {
         return s("Сервер пока не умеет виджеты «Домой»", "This server has no Home Screen widgets yet");
     }
 
+    String locked() {
+        return s("Разблокируйте Relay, чтобы увидеть виджет", "Unlock Relay to see this widget");
+    }
+
     String noPicture() {
         return s("Этот вид виджета пока только на iOS", "This kind of widget is iOS-only for now");
     }

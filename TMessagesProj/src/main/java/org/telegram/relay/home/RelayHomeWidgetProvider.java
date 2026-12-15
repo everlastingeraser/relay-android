@@ -41,6 +41,8 @@ public class RelayHomeWidgetProvider extends AppWidgetProvider {
     public static final String ACTION_REFRESH = "org.relaychat.home.REFRESH";
     public static final String ACTION_SCORE = "org.relaychat.home.SCORE";
     public static final String ACTION_PINNED = "org.relaychat.home.PINNED";
+    /** The stamp's own change (midnight, the stale moment) or the auto-lock moment: redraw (an inexact alarm). */
+    public static final String ACTION_REDRAW = "org.relaychat.home.REDRAW";
     static final String EXTRA_USER = "relay_home_user";
     static final String EXTRA_SERVER = "relay_home_server";
     static final String EXTRA_CARD = "relay_home_card";
@@ -71,6 +73,17 @@ public class RelayHomeWidgetProvider extends AppWidgetProvider {
         for (int id : appWidgetIds) shown.remove(id);
     }
 
+    /** A backup restored onto a new launcher: the cards move to the new widget ids. */
+    @Override
+    public void onRestored(Context context, int[] oldWidgetIds, int[] newWidgetIds) {
+        for (int i = 0; i < oldWidgetIds.length && i < newWidgetIds.length; i++) {
+            RelayHomeWidgetConfig cfg = RelayHomeWidgetConfig.get(context, oldWidgetIds[i]);
+            if (cfg != null) RelayHomeWidgetConfig.set(context, newWidgetIds[i], cfg.userId, cfg.serverUrl, cfg.cardId, cfg.title);
+        }
+        RelayHomeWidgetConfig.remove(context, oldWidgetIds);
+        updateAll(context, "restored");
+    }
+
     @Override
     public void onEnabled(Context context) {
         RelayHomeJob.schedule(context);
@@ -86,6 +99,10 @@ public class RelayHomeWidgetProvider extends AppWidgetProvider {
         String action = intent != null ? intent.getAction() : null;
         if (ACTION_SCORE.equals(action) || ACTION_REFRESH.equals(action)) {
             handleTap(context.getApplicationContext(), intent, goAsync());
+            return;
+        }
+        if (ACTION_REDRAW.equals(action)) {
+            updateAll(context.getApplicationContext(), "alarm");
             return;
         }
         if (ACTION_PINNED.equals(action)) {
@@ -119,14 +136,17 @@ public class RelayHomeWidgetProvider extends AppWidgetProvider {
         new Thread(() -> {
             try {
                 if (score) {
-                    // Shown at once (this widget, before the request), then sent with whatever else is queued.
-                    home.runAndWait(() -> home.store.score(card, side, delta), 2000);
+                    // Queued and drawn at once on this thread (score() is synchronized and does no network, so a pull
+                    // or a send holding the lane cannot delay or lose the tap), then sent on the lane with the rest.
+                    home.store.score(card, side, delta);
                     if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) render(ctx, AppWidgetManager.getInstance(ctx), widgetId);
+                    // The store's own redraw (coalesced) shows the server's answer: no extra pass over every widget
+                    // while the person may still be tapping.
                     home.runAndWait(home.store::drainOps, 7000);
                 } else {
                     home.runAndWait(() -> home.pull("widget refresh"), 8500);
+                    updateAll(ctx, "refresh");
                 }
-                updateAll(ctx, score ? "score" : "refresh");
             } catch (Throwable t) {
                 Log.w(TAG, "tap: " + t);
             } finally {
@@ -154,9 +174,32 @@ public class RelayHomeWidgetProvider extends AppWidgetProvider {
         int[] ids = placedIds(ctx);
         if (ids.length == 0) return;
         AppWidgetManager m = AppWidgetManager.getInstance(ctx);
-        for (int id : ids) render(ctx, m, id);
+        long next = 0;
+        for (int id : ids) {
+            long n = render(ctx, m, id);
+            if (n > 0 && (next == 0 || n < next)) next = n;
+        }
+        scheduleRedraw(ctx, next);
         Log.i(TAG, "redrew " + ids.length + " (" + reason + ")");
     }
+
+    /** An inexact alarm at the next moment a widget changes on its own (0: none), replacing the last one. */
+    static void scheduleRedraw(Context ctx, long at) {
+        try {
+            android.app.AlarmManager am = (android.app.AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+            Intent i = new Intent(ctx, RelayHomeWidgetProvider.class);
+            i.setAction(ACTION_REDRAW);
+            PendingIntent pi = PendingIntent.getBroadcast(ctx, 7000, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            if (am == null) return;
+            am.cancel(pi);
+            if (at > 0) am.set(android.app.AlarmManager.RTC, at, pi);
+            nextRedraw = at;
+        } catch (Throwable t) {
+            Log.w(TAG, "redraw alarm: " + t);
+        }
+    }
+
+    static volatile long nextRedraw;
 
     /** Pulls the accounts of the placed widgets when their stored list is old (drawn by a cold process). */
     static void pullIfOld(Context ctx) {
@@ -173,9 +216,12 @@ public class RelayHomeWidgetProvider extends AppWidgetProvider {
         return s != null ? s : "";
     }
 
-    static void render(Context ctx, AppWidgetManager manager, int id) {
+    /** Draws one widget; when it changes on its own next (wall ms: midnight, its stale moment, the auto-lock), or 0. */
+    static long render(Context ctx, AppWidgetManager manager, int id) {
         try {
             RelayHomeWidgetViews.Model model = model(ctx, id);
+            Bundle opts = manager.getAppWidgetOptions(id);
+            model.widthDp = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) : 0;
             RemoteViews views;
             if (Build.VERSION.SDK_INT >= 31) {
                 Map<SizeF, RemoteViews> map = new HashMap<>();
@@ -193,8 +239,14 @@ public class RelayHomeWidgetProvider extends AppWidgetProvider {
             String dims = o != null ? o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) + "-" + o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH) + "x"
                     + o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) + "-" + o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) + "dp " + sizeOf(manager, id) : "";
             shown.put(id, model.state + (model.card != null ? " " + model.card.id + " «" + model.card.content().line() + "»" : "") + " " + dims);
+            long next = model.card != null && model.state == HomeWidgetRules.State.CARD
+                    ? org.relaychat.agent.home.HomeStamp.nextChange(model.card.dataTime(), model.card.staleAfterSec, model.now, java.util.TimeZone.getDefault()) : 0;
+            long lock = RelayHome.lockAt();
+            if (lock > 0 && (next == 0 || lock < next)) next = lock;
+            return next;
         } catch (Throwable t) {
             Log.e(TAG, "render " + id, t);
+            return 0;
         }
     }
 
@@ -215,9 +267,12 @@ public class RelayHomeWidgetProvider extends AppWidgetProvider {
         int account = cfg != null ? RelayHome.accountOf(cfg.userId, cfg.serverUrl) : anySignedIn();
         RelayHome home = account >= 0 ? RelayHome.of(account) : null;
         HomeCard card = home != null && cfg != null ? home.store.card(cfg.cardId) : null;
+        boolean locked = RelayHome.lockedNow();
         m.state = HomeWidgetRules.state(cfg != null ? cfg.cardId : null, home != null, home != null && home.store.unauthorized(),
-                home != null && home.store.unsupported(), card);
-        m.card = card;
+                home != null && home.store.unsupported(), home != null && home.store.fetchedAt() > 0, locked, card);
+        // Locked: no values reach the launcher at all (the views are not built from the card).
+        m.card = locked ? null : card;
+        if (locked) card = null;
         m.chosenTitle = cfg != null ? cfg.title : null;
         m.open = RelayHomeUi.openIntent(ctx, id, cfg, card);
         if (card != null && home != null) {

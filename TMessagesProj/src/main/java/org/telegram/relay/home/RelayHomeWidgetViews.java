@@ -53,6 +53,10 @@ final class RelayHomeWidgetViews {
         PendingIntent refresh;
         /** [side][0 minus, 1 plus]; null without buttons. */
         PendingIntent[][] score;
+        /** The pin dialog's preview: no bitmaps (one binder call). */
+        boolean preview;
+        /** The widget's width (dp, portrait), for the spark's aspect; 0: unknown. */
+        int widthDp;
     }
 
     private RelayHomeWidgetViews() {
@@ -60,11 +64,14 @@ final class RelayHomeWidgetViews {
 
     static RemoteViews build(Context ctx, Model m, HomeWidgetRules.Size size) {
         String pkg = ctx.getPackageName();
-        RemoteViews rv = new RemoteViews(pkg, R.layout.relay_home_widget);
+        boolean scoreboard = m.state == HomeWidgetRules.State.CARD && m.card != null && m.card.isScoreboard()
+                && m.card.content().kind == HomeContent.Kind.SCOREBOARD;
+        // A scoreboard's body is part of its layout (no removeAllViews/addView): its ± keep their views on every update.
+        RemoteViews rv = new RemoteViews(pkg, scoreboard ? R.layout.relay_home_widget_score : R.layout.relay_home_widget);
         boolean small = size == HomeWidgetRules.Size.SMALL;
         boolean large = size == HomeWidgetRules.Size.LARGE;
         rv.setViewPadding(R.id.relay_home_frame, dp(ctx, small ? 14 : 16), dp(ctx, small ? 12 : 14), dp(ctx, small ? 10 : 12), dp(ctx, 8));
-        rv.removeAllViews(R.id.relay_home_body);
+        if (!scoreboard) rv.removeAllViews(R.id.relay_home_body);
         if (m.open != null) rv.setOnClickPendingIntent(android.R.id.background, m.open);
         RelayHomeStrings s = m.strings;
         if (m.state != HomeWidgetRules.State.CARD || m.card == null) {
@@ -73,6 +80,14 @@ final class RelayHomeWidgetViews {
             String text;
             String sub = null;
             switch (m.state) {
+                case LOADING:
+                    // The list is not read yet on this device: the chosen card's title and nothing it cannot know.
+                    rv.setViewVisibility(R.id.relay_home_footer, View.GONE);
+                    rv.setContentDescription(android.R.id.background, title);
+                    return rv;
+                case LOCKED:
+                    text = s.locked();
+                    break;
                 case REMOVED:
                     text = s.removed();
                     sub = s.longPressToEdit();
@@ -101,7 +116,7 @@ final class RelayHomeWidgetViews {
         RemoteViews body;
         switch (c.kind) {
             case STAT:
-                body = stat(ctx, c, size);
+                body = stat(ctx, c, size, m.preview ? -1 : m.widthDp);
                 break;
             case PROGRESS:
                 body = progress(ctx, c, size);
@@ -113,7 +128,7 @@ final class RelayHomeWidgetViews {
                 body = note(ctx, c, size, m.now, s);
                 break;
             case SCOREBOARD:
-                body = scoreboard(pkg, c, size, small ? null : m.score);
+                body = scoreboard(rv, c, size, small ? null : m.score);
                 break;
             case PICTURE:
                 body = message(pkg, c.title, s.noPicture(), small ? 15 : 17);
@@ -122,17 +137,20 @@ final class RelayHomeWidgetViews {
                 body = message(pkg, c.title, m.card.botName(), small ? 15 : 20);
                 break;
         }
-        if (stale) body.setFloat(R.id.relay_home_body_root, "setAlpha", 0.7f);
-        rv.addView(R.id.relay_home_body, body);
+        // Every view state is set both ways: the launcher reapplies onto the views of the last update.
+        body.setFloat(R.id.relay_home_body_root, "setAlpha", stale ? 0.7f : 1f);
+        if (body != rv) rv.addView(R.id.relay_home_body, body);
         rv.setViewVisibility(R.id.relay_home_footer, View.VISIBLE);
-        rv.setTextViewText(R.id.relay_home_stamp, stamp != null ? stamp.text : "");
-        if (stale) rv.setTextColor(R.id.relay_home_stamp, WARN);
-        rv.setTextViewTextSize(R.id.relay_home_stamp, TypedValue.COMPLEX_UNIT_SP, small ? 11 : 12);
+        int stampView = stale ? R.id.relay_home_stamp_stale : R.id.relay_home_stamp;
+        rv.setViewVisibility(R.id.relay_home_stamp, stale ? View.GONE : View.VISIBLE);
+        rv.setViewVisibility(R.id.relay_home_stamp_stale, stale ? View.VISIBLE : View.GONE);
+        rv.setTextViewText(stampView, stamp != null ? stamp.text : "");
+        rv.setTextViewTextSize(stampView, TypedValue.COMPLEX_UNIT_SP, small ? 11 : 12);
         rv.setViewVisibility(R.id.relay_home_refresh, small || m.refresh == null ? View.GONE : View.VISIBLE);
         if (m.refresh != null) rv.setOnClickPendingIntent(R.id.relay_home_refresh, m.refresh);
         String spoken = c.spoken() + (stamp != null ? ", " + stamp.text : "");
         rv.setContentDescription(android.R.id.background, spoken);
-        if (large) rv.setTextViewTextSize(R.id.relay_home_title, TypedValue.COMPLEX_UNIT_SP, 14);
+        rv.setTextViewTextSize(R.id.relay_home_title, TypedValue.COMPLEX_UNIT_SP, large ? 14 : 13);
         return rv;
     }
 
@@ -162,7 +180,8 @@ final class RelayHomeWidgetViews {
 
     // MARK: stat
 
-    private static RemoteViews stat(Context ctx, HomeContent c, HomeWidgetRules.Size size) {
+    /** {@code widthDp}: the widget's width for the spark's aspect (0: a typical one), -1: no spark (the preview). */
+    private static RemoteViews stat(Context ctx, HomeContent c, HomeWidgetRules.Size size, int widthDp) {
         RemoteViews b = new RemoteViews(ctx.getPackageName(), R.layout.relay_home_body_stat);
         boolean small = size == HomeWidgetRules.Size.SMALL;
         boolean large = size == HomeWidgetRules.Size.LARGE;
@@ -198,18 +217,20 @@ final class RelayHomeWidgetViews {
         }
         b.setViewVisibility(R.id.relay_home_spark, View.GONE);
         b.setViewVisibility(R.id.relay_home_spark_large, View.GONE);
-        if (!small && c.spark.length >= 2) {
+        if (!small && c.spark.length >= 2 && widthDp >= 0) {
             int view = large ? R.id.relay_home_spark_large : R.id.relay_home_spark;
             b.setViewVisibility(view, View.VISIBLE);
-            b.setImageViewBitmap(view, spark(ctx, c.spark, toneColor(c.tone), large ? 150 : 56));
+            // Drawn at the chart's own size (the widget's width less the padding), so fitXY barely scales it.
+            int chartWidth = widthDp > 0 ? Math.max(120, widthDp - 28) : 280;
+            b.setImageViewBitmap(view, spark(ctx, c.spark, toneColor(c.tone), chartWidth, large ? 150 : 56));
         }
         if (small) b.setInt(R.id.relay_home_body_root, "setGravity", Gravity.CENTER_VERTICAL);
         return b;
     }
 
     /** The spark line (tone colour, a soft fill under it) on a transparent bitmap. */
-    static Bitmap spark(Context ctx, double[] points, int color, int heightDp) {
-        int w = dp(ctx, 280);
+    static Bitmap spark(Context ctx, double[] points, int color, int widthDp, int heightDp) {
+        int w = dp(ctx, widthDp);
         int h = dp(ctx, heightDp);
         float pad = dp(ctx, 2);
         Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
@@ -442,18 +463,25 @@ final class RelayHomeWidgetViews {
             {R.id.relay_home_name0, R.id.relay_home_score0, R.id.relay_home_buttons0, R.id.relay_home_minus0, R.id.relay_home_plus0},
             {R.id.relay_home_name1, R.id.relay_home_score1, R.id.relay_home_buttons1, R.id.relay_home_minus1, R.id.relay_home_plus1}};
 
-    private static RemoteViews scoreboard(String pkg, HomeContent c, HomeWidgetRules.Size size, PendingIntent[][] buttons) {
-        RemoteViews b = new RemoteViews(pkg, R.layout.relay_home_body_score);
+    /** Sets the scoreboard's views in {@code b}, the widget's own views (relay_home_widget_score), and returns it. */
+    private static RemoteViews scoreboard(RemoteViews b, HomeContent c, HomeWidgetRules.Size size, PendingIntent[][] buttons) {
         boolean small = size == HomeWidgetRules.Size.SMALL;
         boolean large = size == HomeWidgetRules.Size.LARGE;
         for (int i = 0; i < 2; i++) {
             int[] ids = SCORE_IDS[i];
             HomeContent.Side side = c.sides.get(i);
             boolean serving = c.serving != null && c.serving == i;
-            b.setTextViewText(ids[0], (serving ? "● " : "") + side.name);
+            CharSequence name = side.name;
+            if (serving) {
+                // The serving side in the tone, as a span: a plain colour set here would stay on the other side's
+                // view after the serve moves (the views are reapplied, and the default is a night-aware resource).
+                android.text.SpannableString sp = new android.text.SpannableString("● " + side.name);
+                sp.setSpan(new android.text.style.ForegroundColorSpan(c.tone == HomeContent.Tone.NEUTRAL ? ACCENT : toneColor(c.tone)), 0, sp.length(), 0);
+                name = sp;
+            }
+            b.setTextViewText(ids[0], name);
             b.setViewVisibility(ids[0], side.name.isEmpty() && !serving ? View.GONE : View.VISIBLE);
             b.setTextViewTextSize(ids[0], TypedValue.COMPLEX_UNIT_SP, small ? 13 : large ? 16 : 14);
-            if (serving) b.setTextColor(ids[0], c.tone == HomeContent.Tone.NEUTRAL ? ACCENT : toneColor(c.tone));
             b.setTextViewText(ids[1], String.valueOf(side.score));
             b.setTextViewTextSize(ids[1], TypedValue.COMPLEX_UNIT_SP, small ? 34 : large ? 64 : 40);
             if (buttons != null) {
@@ -467,11 +495,8 @@ final class RelayHomeWidgetViews {
             }
         }
         b.setTextViewTextSize(R.id.relay_home_colon, TypedValue.COMPLEX_UNIT_SP, small ? 22 : large ? 40 : 26);
-        if (c.caption != null && !small) {
-            b.setTextViewText(R.id.relay_home_score_caption, c.caption);
-        } else {
-            b.setViewVisibility(R.id.relay_home_score_caption, View.GONE);
-        }
+        b.setViewVisibility(R.id.relay_home_score_caption, c.caption != null && !small ? View.VISIBLE : View.GONE);
+        if (c.caption != null && !small) b.setTextViewText(R.id.relay_home_score_caption, c.caption);
         return b;
     }
 
