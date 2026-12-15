@@ -209,6 +209,23 @@ public final class AgentSession implements PluginEvents.Listener {
     /** The device's preferred languages, first first (the host sets the system's; never the app's forced English). */
     public volatile List<String> preferredLanguages = java.util.Collections.singletonList("en");
 
+    /** The app's interface language (Telegram's, Settings › Language), read when a word is made. */
+    public interface LanguageSource {
+        AgentLanguage get();
+    }
+
+    /**
+     * Telegram's language, set by the app (null: none, as in tests): when set, the agent's words follow it, as Relay's
+     * other words and Telegram's own do, so a screen never mixes languages (the iOS rule since rc-1, pipeline CHAT-001:
+     * AgentBrowserSession.telegramLanguage). The conversation's language decides only without it.
+     */
+    public volatile LanguageSource appLanguage;
+
+    private AgentLanguage appLanguageNow() {
+        LanguageSource source = appLanguage;
+        return source != null ? source.get() : null;
+    }
+
     /** Where the remembered language is kept (Android: SharedPreferences). */
     public interface LanguageMemory {
         void remember(AgentLanguage language);
@@ -229,6 +246,8 @@ public final class AgentSession implements PluginEvents.Listener {
     public AgentLanguage chromeLanguage() {
         AgentLanguage o = languageOverride;
         if (o != null) return o;
+        AgentLanguage app = appLanguageNow();
+        if (app != null) return app;
         return AgentLanguage.resolve(null, null, rememberedLanguage, preferredLanguages);
     }
 
@@ -4620,6 +4639,8 @@ public final class AgentSession implements PluginEvents.Listener {
         AgentLanguage language() {
             AgentLanguage o = languageOverride;
             if (o != null) return o;
+            AgentLanguage app = appLanguageNow();
+            if (app != null) return app;
             AgentLanguage l = language;
             if (l != null) return l;
             AgentLanguage name = AgentLanguage.detectName(title);

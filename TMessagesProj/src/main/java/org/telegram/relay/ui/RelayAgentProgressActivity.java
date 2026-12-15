@@ -37,9 +37,15 @@ public class RelayAgentProgressActivity extends UniversalFragment {
         return locale != null && "ru".equals(locale.getLanguage());
     }
 
-    /** The Settings row's title. */
+    /** The Settings row's title (the iOS row's words: the marker says the option is in beta). */
     public static String title() {
-        return russian() ? "Ход работы агентов (эксперимент)" : "Agent progress (experimental)";
+        return russian() ? "Ход работы агентов (бета)" : "Agent progress (experimental)";
+    }
+
+    /** The screen's own title, without the marker: «Ход работы агентов (эксперимент)» was cut in the action bar
+     *  (rc-1 QA; the iOS screen is titled the same way). */
+    static String screenTitle() {
+        return russian() ? "Ход работы агентов" : "Agent progress";
     }
 
     @Override
@@ -68,7 +74,7 @@ public class RelayAgentProgressActivity extends UniversalFragment {
 
     @Override
     protected CharSequence getTitle() {
-        return title();
+        return screenTitle();
     }
 
     @Override

@@ -83,6 +83,22 @@ public class BrowserV2Test {
     }
 
     @Test
+    public void theAppsLanguageWinsOverTheConversations() {
+        // rc-1 (the iOS rule, pipeline CHAT-001): with Telegram in Russian, an English conversation's step is Russian.
+        FakePlugin plugin = new FakePlugin();
+        final Fakes.Device a = device(plugin);
+        a.session.appLanguage = () -> AgentLanguage.RU;
+        a.openPage();
+        run(plugin, "snapshot", "{\"lang\":\"en\"}");
+        JsonObject click = run(plugin, "click", "{\"index\":0}");
+        assertTrue(click.toString(), click.get("ok").getAsBoolean());
+        assertTrue(a.ui.lastBar, a.ui.lastBar.startsWith("👆 Нажимаю «Buy»"));
+        assertEquals(AgentLanguage.RU, a.session.chromeLanguage());
+        a.session.appLanguage = () -> AgentLanguage.EN;
+        assertEquals(AgentLanguage.EN, a.session.chromeLanguage());
+    }
+
+    @Test
     public void aLatinTitleNeverLatchesEnglishButARussianMessageLatchesRussian() {
         FakePlugin plugin = new FakePlugin();
         final Fakes.Device a = device(plugin);

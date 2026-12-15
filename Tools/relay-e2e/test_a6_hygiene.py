@@ -6,7 +6,7 @@
 Logs in with the debug broadcast (org.relaychat.DEBUG_LOGIN), then walks the reachable screens and
 uiautomator-dumps each one:
   chat list, chat-list overflow menu, Saved Messages chat, its header menu, attach menu, emoji panel,
-  Threads and Mentions tabs (no Contacts tab), Settings (whole list, search, About), own profile and its menu, the APK label.
+  the Activity tab (no Contacts tab), Settings (whole list, search, About), own profile and its menu, the APK label.
 Every dump is checked against FORBIDDEN (Premium, Stars, Stories, Stickers, Telegram FAQ, phone
 numbers, secret chats, gifts, wallet, boosts, "Telegram" anywhere …).
 Screenshots: docs/relay/screens/a6-*.png.
@@ -214,17 +214,17 @@ def followed_thread_texts(user, password):
 
 
 def scenario_relay_tabs(d, check, user, password):
-    """The Threads and Mentions tabs (they replaced Telegram's Contacts tab; New Message lists people)."""
+    """The Activity tab (threads and mentions in one tab since the nav rework, f733624b5: Chats · Activity · Settings,
+    as on iOS; it replaced Telegram's Contacts tab; New Message lists people)."""
     check.ok("no Contacts tab", d.find(text="Contacts") is None)
     # A user who follows a thread about the Telegram fork (bob: "RFC: Message ID allocation for the Telegram-iOS
     # fork") has it as a row: user content, not a Telegram-only item.
     posts = followed_thread_texts(user, password)
-    for label, name in (("Threads", "threads-tab"), ("Mentions", "mentions-tab")):
-        if tap_text(d, label) is None:
-            check.ok("%s tab opens" % label, False)
-            continue
-        time.sleep(2.5)
-        check_screen(d, check, name, user_content=posts)
+    if tap_text(d, "Activity") is None:
+        check.ok("Activity tab opens", False)
+        return
+    time.sleep(2.5)
+    check_screen(d, check, "activity-tab", user_content=posts)
 
 
 def scenario_settings(d, check, user):

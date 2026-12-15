@@ -59,6 +59,8 @@ public final class RelayBrowserV2 {
     static void wireLanguage(AgentSession session) {
         try {
             session.preferredLanguages = systemLanguages();
+            // The agent's words follow Telegram's language (Settings › Language), as on iOS since rc-1.
+            session.appLanguage = RelayBrowserV2::appLanguage;
             session.restoreLanguage(AgentLanguage.fromCode(prefs().getString(KEY_LANGUAGE, null)));
             session.languageMemory = new AgentSession.LanguageMemory() {
                 @Override
@@ -87,12 +89,17 @@ public final class RelayBrowserV2 {
         return out;
     }
 
-    /** The chrome's language without a conversation: the account's session (its override, the memory), else the stored one. */
+    /** Telegram's interface language (LocaleController: Settings › Language, else the phone's), as the agent's words. */
+    static AgentLanguage appLanguage() {
+        java.util.Locale locale = LocaleController.getInstance().getCurrentLocale();
+        return locale != null && "ru".equals(locale.getLanguage()) ? AgentLanguage.RU : AgentLanguage.EN;
+    }
+
+    /** The chrome's language: Telegram's (the account's session applies its override first). */
     static AgentLanguage chromeLanguage(int account) {
         RelayAgentCoordinator c = RelayAgentCoordinator.of(account);
         if (c != null) return c.session.chromeLanguage();
-        AgentLanguage remembered = AgentLanguage.fromCode(prefs().getString(KEY_LANGUAGE, null));
-        return AgentLanguage.resolve(null, null, remembered, systemLanguages());
+        return appLanguage();
     }
 
     static AgentStrings strings(int account) {
@@ -125,9 +132,9 @@ public final class RelayBrowserV2 {
     public static String favoriteMenuTitle(String url) {
         if (isBlank(url) || !StartPageModel.isWebSite(url)) return null;
         int account = UserConfig.selectedAccount;
-        // The menu's other rows are Telegram's (English: LocaleController.relayKeepOnlyEnglish): this one follows
-        // Telegram's language too, never the conversation's (iOS QA 2026-12-14: a mixed-language menu).
-        AgentStrings s = new AgentStrings(org.relaychat.agent.browserkit.AgentLanguage.EN);
+        // The menu's other rows are Telegram's: this one follows Telegram's language too, never the conversation's
+        // (iOS QA 2026-12-14: a mixed-language menu; English-only until the Russian interface, rc-1).
+        AgentStrings s = new AgentStrings(appLanguage());
         return favorites(account).contains(url) ? s.removeFromFavorites() : s.addToFavorites();
     }
 

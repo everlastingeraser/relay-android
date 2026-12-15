@@ -49,8 +49,11 @@ Mattermost's system posts ("bob joined the channel.") are worded in the app's la
 (`RelaySystemPosts`; English keeps the server's text). Like Telegram's chat-list previews, posts already loaded keep the
 language they were converted in until they are loaded again.
 
-Not from the app language, by design: the agent's own words (progress lines, the browser dock, task pill and cards)
-follow the conversation's language (`relay_progress.lang`, `AgentLanguage`), as on iOS.
+The agent's own words (the browser dock, task pill and cards, its menus and questions) follow the app's language too
+since rc-1 (`AgentSession.appLanguage`, set by `RelayBrowserV2.wireLanguage` from `LocaleController`), as on iOS
+(`RelayInterfaceLanguage`, pipeline CHAT-001): a Russian interface never shows an English dock because the bot wrote
+in English. The conversation's language (`relay_progress.lang`, `AgentLanguage`) decides only where no app language is
+set (the JVM tests).
 
 ## How it is applied
 
