@@ -122,6 +122,12 @@ public final class AgentSession implements PluginEvents.Listener {
     static final Set<String> READ_ONLY = new HashSet<String>(Arrays.asList("snapshot", "status", "extract", "screenshot", "console", "page_text", "close"));
     /** What a device in the background (or not showing this account) still claims (§8.9). */
     static final Set<String> BACKGROUND = new HashSet<String>(Arrays.asList("page_text", "app_report"));
+    /**
+     * Agent control (docs/relay-agent-control.md): the app's settings, screen and navigation. Claimed only while Relay is
+     * in front for this account (never in the background, whatever runs there); no consent, no task page, no queue.
+     */
+    public static final Set<String> CONTROL = new HashSet<String>(Arrays.asList("ui_settings_list", "ui_settings_get",
+            "ui_settings_set", "ui_navigate", "ui_screen"));
     /** Offscreen snapshots (docs/relay-widget-snapshot.md): claimed at once, no task page, no queue, nothing shown. */
     static final Set<String> SNAPSHOTS = new HashSet<String>(Arrays.asList("widget_snapshot", "app_snapshot", "chat_widget_snapshot",
             "relevance_explain", "relevance_snapshot", "app_log", "app_browse_debug"));
@@ -154,6 +160,10 @@ public final class AgentSession implements PluginEvents.Listener {
     private volatile boolean stopped;
     /** The account's bot apps (B4); null until the host sets them (app verbs then answer not_supported). */
     private volatile AgentHost.Apps apps;
+    /** Agent control (docs/relay-agent-control.md); null: ui_* are never claimed and the ack has no app_control. */
+    private volatile AgentHost.Control control;
+    /** Agent control's commands, one at a time (one toast per turn, in order), beside the queue. */
+    private final ExecutorService controlLane;
     /**
      * Offscreen (docs/relay/AGENT-OFFSCREEN.md §3.9, §4): a bot's commands go to its task's own agent page on the stage,
      * never to the person's browser. The app store's {@code agent_offscreen}: on by default since O4; "0" (the debug
@@ -384,6 +394,7 @@ public final class AgentSession implements PluginEvents.Listener {
         this.handoverLane = Executors.newScheduledThreadPool(1, factory("agent-handover-" + name, false));
         this.awakeTimer = Executors.newSingleThreadScheduledExecutor(factory("agent-awake-" + name, false));
         this.textLane = Executors.newCachedThreadPool(factory("agent-text-" + name, false));
+        this.controlLane = Executors.newSingleThreadExecutor(factory("agent-control-" + name, false));
     }
 
     private ThreadFactory factory(final String name, final boolean isSession) {
@@ -457,6 +468,7 @@ public final class AgentSession implements PluginEvents.Listener {
         handoverLane.shutdownNow();
         awakeTimer.shutdownNow();
         textLane.shutdownNow();
+        controlLane.shutdownNow();
     }
 
     public String deviceId() {
@@ -466,6 +478,11 @@ public final class AgentSession implements PluginEvents.Listener {
     /** The account's bot apps (B4): {@code app_open}, {@code app_report} and the agent on an app. */
     public void setApps(AgentHost.Apps apps) {
         this.apps = apps;
+    }
+
+    /** Agent control (docs/relay-agent-control.md): the app's {@code ui_*} commands; the ack then lists app_control. */
+    public void setControl(AgentHost.Control control) {
+        this.control = control;
     }
 
     /** Offscreen O3: the process's keep-awake (§6) and this session's account in it. Before {@link #start()}. */
@@ -1019,6 +1036,12 @@ public final class AgentSession implements PluginEvents.Listener {
             note("not claimed (another account shown): " + command);
             return;
         }
+        if (CONTROL.contains(command.action) && (control == null || !app.isForeground())) {
+            // Agent control acts on what the person is looking at: only a Relay in front of them claims it (another
+            // device, or client_unavailable; docs/relay-agent-control.md, decision 2). A run's service never counts.
+            note("not claimed (" + (control == null ? "no agent control" : "background") + "): " + command);
+            return;
+        }
         if (!app.isForeground() && !BACKGROUND.contains(command.action)) {
             if (!claimsInBackground(command)) {
                 // The bot gets client_unavailable after the ack window; Relay's presence on resume wakes it (§4.10, §7).
@@ -1035,7 +1058,7 @@ public final class AgentSession implements PluginEvents.Listener {
         // Never for page_text and status (they need no task page: the person's browser, the task list).
         final boolean defer = !command.task.isEmpty() && !command.action.equals("open") && !command.action.equals("navigate")
                 && !command.action.equals("page_text") && !command.action.equals("status") && !SNAPSHOTS.contains(command.action)
-                && !holdsPage(command.taskKey());
+                && !CONTROL.contains(command.action) && !holdsPage(command.taskKey());
         claimsInFlight++;
         try {
             ackLane.execute(new Runnable() {
@@ -1416,6 +1439,10 @@ public final class AgentSession implements PluginEvents.Listener {
             features.add("relevance_snapshot");
             features.add("widget_snapshot_face");
         }
+        if (control != null) {
+            // Agent control (plugin 0.19.0 refuses ui_* to a device that does not list it).
+            features.add(org.relaychat.agent.control.AgentControl.FEATURE);
+        }
         body.add("features", features);
         byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
         long started = clock.elapsedMs();
@@ -1503,6 +1530,43 @@ public final class AgentSession implements PluginEvents.Listener {
                             public void run() {
                                 note("page_text " + command.botUsername + ": " + (result.ok ? result.extraString("source") : result.error));
                                 deliver(pageTextResult(command, result), command);
+                            }
+                        });
+                    }
+                });
+            } catch (RuntimeException ignore) {
+                // shut down
+            }
+            return;
+        }
+        if (CONTROL.contains(command.action)) {
+            // Agent control (docs/relay-agent-control.md): the app's settings, screen and navigation. No prompt, no
+            // queue, no task page; the host decides what reaches the screen (a banner while the person types).
+            if (cancelledIds.contains(command.id)) {
+                deliver(AgentResult.failure("cancelled", "the bot cancelled this command before it ran"), command);
+                return;
+            }
+            store.setPhase(CommandStore.Phase.EXECUTING, command);
+            final AgentHost.Control host = control;
+            try {
+                controlLane.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        AgentResult r;
+                        try {
+                            r = host != null ? host.run(command) : null;
+                        } catch (Throwable t) {
+                            r = AgentResult.failure("action_failed", "the device failed to run " + command.action + ": " + t);
+                        }
+                        if (r == null) {
+                            r = AgentResult.failure("unsupported", "this client has no agent control");
+                        }
+                        final AgentResult result = r;
+                        post(new Runnable() {
+                            @Override
+                            public void run() {
+                                note(command.action + " " + command.botUsername + ": " + (result.ok ? result.outcome : result.error));
+                                deliver(result, command);
                             }
                         });
                     }
