@@ -22,10 +22,10 @@ in `files/<lang>.xml` and read with `getLocaleFileStrings`). Relay never talks t
 (served as `android_ru_v62887719.xml`, sha256 `cd3208cf…e4a8`, 15,857 strings), downloaded 2026-12-15. It is the same
 text Telegram's servers send to the Android app as `langpack.getLangPack("android", "ru")`.
 
-**What the import keeps** (numbers for v62887719 against this tree's English, 11,778 keys):
+**What the import keeps** (numbers for v62887719 against this tree's English, 11,898 keys):
 
-- 14,282 of 15,857 strings; they translate 11,471 English keys (97%). English shows, per key, for the rest, as in
-  Telegram.
+- 14,282 of 15,857 strings; they translate 11,471 English keys. Nearly all of the other 427 are Relay's own (Russian in
+  `res/values-ru`) or language-neutral; English shows, per key, for whatever is left, as in Telegram.
 - Only keys English has. A plural form (`_one`, `_few`, `_many`, `_other`, …) needs only its base key to be a plural in
   English, so Russian keeps `_few` and `_many` (1,542 strings dropped: newer or other-platform keys).
 - Format arguments must fit English's: no index English doesn't pass, the same conversion per index (`%1$d` stays a
@@ -44,6 +44,10 @@ screens that wrote English in code now read string resources the same way (H7's 
 menus, watch dialog and lease page, the agent notifications, background tabs (pill, list, notification), the browser's
 HTTP sign-in, automatic purchases, the composer's @all/@here hints and "(Only visible to you)", Bot banners while
 browsing, Clear Browsing History.
+
+Mattermost's system posts ("bob joined the channel.") are worded in the app's language from their type and props
+(`RelaySystemPosts`; English keeps the server's text). Like Telegram's chat-list previews, posts already loaded keep the
+language they were converted in until they are loaded again.
 
 Not from the app language, by design: the agent's own words (progress lines, the browser dock, task pill and cards)
 follow the conversation's language (`relay_progress.lang`, `AgentLanguage`), as on iOS.

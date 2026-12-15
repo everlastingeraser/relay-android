@@ -1,7 +1,7 @@
 Telegram ru pack v62887719 → Relay, by Tools/relay-langpack/import_telegram_pack.py
 pack keys: 15857
 kept: 14282 (Telegram→Relay in 65 as Relay's English, in 50 more where only the translation names Telegram; 34 leave out an argument English passes)
-English keys of this build: 11778, translated by the pack: 11471
+English keys of this build: 11898, translated by the pack: 11471
 dropped: 1575
    1542  not in this build's English
      26  Relay rewrote the English text

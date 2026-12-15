@@ -282,7 +282,7 @@ def scenario_language_settings(d, check):
         d.type_text("language")
         time.sleep(1.5)
         nodes = d.dump()
-        results = [t for t in d.screen_texts(nodes) if t.lower() != "language"]
+        results = [t for t in d.screen_texts(nodes) if t != "language"]  # the typed query
         shot(d, "settings-search-language")
         check.ok("Settings search 'language' finds Language, no translation rows",
                  any(t.startswith("Language") for t in results) and not any("Translat" in t for t in results), str(results[:10]))
@@ -354,8 +354,9 @@ def walk_english(d, check, tag, channel_id, photo_dm):
     return collected
 
 
-def walk_russian(d, check, tag, channel_id):
-    """Chat list, Settings, a chat with its composer and attach menu: Russian, no English UI words left."""
+def walk_russian(d, check, tag, channel_id, preview=True):
+    """Chat list, Settings, a chat with its composer and attach menu: Russian, no English UI words left. preview=False
+    right after a live switch: like Telegram, the chat list keeps the previews it built until messages load again."""
     collected = []
     nodes = wait_any_chat_list(d, timeout=20) or d.dump()
     to_tab(d, "Чаты")
@@ -367,8 +368,9 @@ def walk_russian(d, check, tag, channel_id):
     check.ok("[%s] chat list in Russian (%s)" % (tag, ", ".join(RUSSIAN["chatlist"])),
              all(any(t == w or t.startswith(w) for t in chatlist) for w in RUSSIAN["chatlist"]), str(chatlist[:12]))
     dialogs, _ = dump_dialogs(d)
-    preview = dialogs.get(channel_id, {}).get("preview", "")
-    check.ok("[%s] photo preview says %s" % (tag, RUSSIAN["photo"]), preview.strip() == RUSSIAN["photo"], repr(preview))
+    last = dialogs.get(channel_id, {}).get("preview", "")
+    if preview:
+        check.ok("[%s] photo preview says %s" % (tag, RUSSIAN["photo"]), last.strip() == RUSSIAN["photo"], repr(last))
     settings = settings_texts(d, "Настройки")
     collected += settings
     shot(d, "lang-%s-settings" % tag)
@@ -460,7 +462,7 @@ def scenario_languages(d, check, channel_id, photo_dm, members_channel=None):
         shot(d, "lang-ru-picked-live")
         check.ok("[ru picked] the Language screen turns Russian at once", "Язык" in texts and "Русский" in texts, str(texts[:10]))
         back(d)
-        walk_russian(d, check, "ru-picked", channel_id)
+        walk_russian(d, check, "ru-picked", channel_id, preview=False)
         if members_channel:
             check_russian_plural(d, check, members_channel[0], members_channel[1])
         if pick_language(d, check, "English", russian_now=True):
