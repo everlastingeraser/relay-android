@@ -248,9 +248,9 @@ public final class AgentPill extends LinearLayout {
         this.state = state;
         title.setText(titleText);
         line.setText(lineText);
-        line.setTextColor(attentionNow ? theme.accent : theme.secondaryText);
+        line.setTextColor(attentionNow ? AgentBar.ATTENTION : theme.secondaryText);
         awake.setVisibility(awakeOn ? VISIBLE : GONE);
-        dotBg.setColor(attentionNow ? theme.accent : "working".equals(state) ? BLUE : "done".equals(state) ? 0xFF34C759 : GREY);
+        dotBg.setColor(attentionNow ? AgentBar.ATTENTION : "working".equals(state) ? BLUE : "done".equals(state) ? 0xFF34C759 : GREY);
         setContentDescription(description);
         text = titleText + " | " + lineText + (awakeOn ? " | Awake" : "") + (badgeCount > 0 ? " | badge " + badgeCount : "")
                 + (count >= 2 ? " | tasks " + count : "");

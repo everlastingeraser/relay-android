@@ -140,6 +140,8 @@ public final class RelayAgentCoordinator {
                 Log.i(TAG, "[" + account + "] " + message);
             }
         }, String.valueOf(account));
+        // Browser v2 (D1): the agent's words follow the conversation; the system's languages and the remembered one.
+        RelayBrowserV2.wireLanguage(this.session);
         // Offscreen O3: the process's keep-awake (docs/relay/AGENT-OFFSCREEN.md §6), before the session starts.
         this.session.setKeepAwake(RelayAgentAwake.machine(), account);
         this.browsing = new RelayBrowsing(this, relayAccount.session.userId, session.deviceId(), clock);

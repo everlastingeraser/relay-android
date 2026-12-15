@@ -11,6 +11,9 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.relaychat.agent.browserkit.AgentLanguage;
+import org.relaychat.agent.browserkit.AgentStrings;
+
 /**
  * The permission card (iOS RelayAgentConsentSheet): "Let <bot> use your browser?", what it will do, the hint "Touch and
  * hold Allow to always allow this bot.", Allow and Don't Allow. A tap on Allow allows the bot while the browser it
@@ -34,10 +37,17 @@ public final class ConsentCard extends LinearLayout {
     private final TextView allow;
     private final TextView deny;
     private final Listener listener;
+    private final AgentStrings strings;
 
     public ConsentCard(Context context, SheetTheme theme, String botName, String detail, final Listener listener) {
+        this(context, theme, botName, detail, new AgentStrings(AgentLanguage.EN), listener);
+    }
+
+    /** In the conversation's language (docs/relay-browser-v2.md, D1). */
+    public ConsentCard(Context context, SheetTheme theme, String botName, String detail, AgentStrings strings, final Listener listener) {
         super(context);
-        this.title = "Let " + botName + " use your browser?";
+        this.strings = strings;
+        this.title = strings.consentTitle(botName);
         this.detail = detail;
         this.botName = botName;
         this.theme = theme;
@@ -65,7 +75,7 @@ public final class ConsentCard extends LinearLayout {
         addView(detailView, lp);
 
         TextView hintView = new TextView(context);
-        hintView.setText(HINT);
+        hintView.setText(strings.consentHint());
         hintView.setTextColor(theme.secondaryText);
         hintView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         hintView.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -74,7 +84,7 @@ public final class ConsentCard extends LinearLayout {
         hp.bottomMargin = SheetTheme.dp(context, 14);
         addView(hintView, hp);
 
-        allow = button(context, theme, "Allow", true, new OnClickListener() {
+        allow = button(context, theme, strings.allow(), true, new OnClickListener() {
             @Override
             public void onClick(View v) {
                 listener.onAnswer(ALLOW);
@@ -89,7 +99,7 @@ public final class ConsentCard extends LinearLayout {
             }
         });
         addView(allow, buttonParams(context));
-        deny = button(context, theme, "Don't Allow", false, new OnClickListener() {
+        deny = button(context, theme, strings.dontAllow(), false, new OnClickListener() {
             @Override
             public void onClick(View v) {
                 listener.onAnswer(DENY);
@@ -100,7 +110,7 @@ public final class ConsentCard extends LinearLayout {
 
     /** The touch-and-hold menu on Allow: "Always Allow <bot>". */
     public void showAlwaysMenu() {
-        HoldMenu.show(allow, theme, "Always Allow " + botName, false, new Runnable() {
+        HoldMenu.show(allow, theme, strings.alwaysAllow(botName), false, new Runnable() {
             @Override
             public void run() {
                 listener.onAnswer(ALWAYS);
@@ -150,6 +160,6 @@ public final class ConsentCard extends LinearLayout {
 
     /** The card's text as the person reads it (debug state), iOS's format. */
     public String debugText() {
-        return title + " | " + detail + " | " + HINT;
+        return title + " | " + detail + " | " + strings.consentHint();
     }
 }

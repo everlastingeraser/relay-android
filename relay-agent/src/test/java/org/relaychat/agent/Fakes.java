@@ -92,6 +92,9 @@ final class Fakes {
                     return new JsonArray();
                 case "changes":
                     return JsonParser.parseString(String.valueOf(changes.get()));
+                case "relaySpotlight":
+                    // v2 1.4: the page found the field and drew the spotlight.
+                    return JsonParser.parseString("true");
                 case "tapInfo":
                     return JsonParser.parseString(tapInfo);
                 case "click":
@@ -293,6 +296,24 @@ final class Fakes {
         volatile AgentHost.ConsentAnswer answer = AgentHost.ConsentAnswer.ALLOW;
         final AtomicInteger asked = new AtomicInteger();
         volatile String lastBar = "";
+
+        /** Browser v2: the language and text the last question was asked in. */
+        volatile org.relaychat.agent.browserkit.AgentLanguage askedLanguage;
+        volatile String askedDetail;
+
+        @Override
+        public AgentHost.ConsentPrompt askConsent(String botName, String detail, org.relaychat.agent.browserkit.AgentLanguage language, AgentHost.ConsentListener listener) {
+            askedLanguage = language;
+            askedDetail = detail;
+            return askConsent(botName, detail, listener);
+        }
+
+        @Override
+        public AgentHost.EvalPrompt askEval(String botName, String origin, String purpose, String code, String world,
+                                            org.relaychat.agent.browserkit.AgentLanguage language, AgentHost.EvalListener listener) {
+            askedLanguage = language;
+            return askEval(botName, origin, purpose, code, world, listener);
+        }
 
         @Override
         public AgentHost.ConsentPrompt askConsent(String botName, String detail, final AgentHost.ConsentListener listener) {

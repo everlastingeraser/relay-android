@@ -133,6 +133,8 @@ final class RelayPersonPage implements HiddenPage.Person {
                 public void onGiveBack() {
                 }
             });
+            // A bot app's page does not dock (docs/relay-browser-v2.md, 1.1): the bar floats over it, as before.
+            bar.setDocked(false);
             bar.update(appName + " handed you the page", null, reason, "hand_over", false);
             barText = bar.debugText();
         }

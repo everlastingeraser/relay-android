@@ -3,7 +3,6 @@ package org.telegram.relay.agent;
 import android.app.Activity;
 import android.app.Dialog;
 import android.graphics.Rect;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -20,6 +19,8 @@ import org.relaychat.agent.android.ui.ConsentCard;
 import org.relaychat.agent.android.ui.EvalCard;
 import org.relaychat.agent.android.ui.HoldMenu;
 import org.relaychat.agent.android.ui.SheetTheme;
+import org.relaychat.agent.browserkit.AgentLanguage;
+import org.relaychat.agent.browserkit.AgentStrings;
 import org.relaychat.agent.session.AgentHost;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -248,13 +249,19 @@ final class RelayAgentUi implements AgentHost.Ui {
 
     @Override
     public AgentHost.ConsentPrompt askConsent(final String botName, final String detail, AgentHost.ConsentListener listener) {
+        return askConsent(botName, detail, AgentLanguage.EN, listener);
+    }
+
+    /** The permission sheet in the conversation's language (docs/relay-browser-v2.md, D1). */
+    @Override
+    public AgentHost.ConsentPrompt askConsent(final String botName, final String detail, final AgentLanguage language, AgentHost.ConsentListener listener) {
         final ConsentSheet prompt = new ConsentSheet(listener);
         Boolean shown = RelayMain.call(new Callable<Boolean>() {
             @Override
             public Boolean call() {
                 Activity activity = activity();
                 if (activity == null) return false;
-                ConsentCard card = new ConsentCard(activity, theme(), botName, detail, new ConsentCard.Listener() {
+                ConsentCard card = new ConsentCard(activity, theme(), botName, detail, new AgentStrings(language), new ConsentCard.Listener() {
                     @Override
                     public void onAnswer(int answer) {
                         prompt.answer(answer == ConsentCard.ALLOW ? AgentHost.ConsentAnswer.ALLOW
@@ -298,13 +305,20 @@ final class RelayAgentUi implements AgentHost.Ui {
     @Override
     public AgentHost.EvalPrompt askEval(final String botName, final String origin, final String purpose, final String code, final String world,
                                         AgentHost.EvalListener listener) {
+        return askEval(botName, origin, purpose, code, world, AgentLanguage.EN, listener);
+    }
+
+    /** The code sheet in the language of the bot's purpose, else the task's. */
+    @Override
+    public AgentHost.EvalPrompt askEval(final String botName, final String origin, final String purpose, final String code, final String world,
+                                        final AgentLanguage language, AgentHost.EvalListener listener) {
         final EvalSheet prompt = new EvalSheet(listener);
         Boolean shown = RelayMain.call(new Callable<Boolean>() {
             @Override
             public Boolean call() {
                 Activity activity = activity();
                 if (activity == null) return false;
-                EvalCard card = new EvalCard(activity, theme(), botName, origin, purpose, code, world, new EvalCard.Listener() {
+                EvalCard card = new EvalCard(activity, theme(), botName, origin, purpose, code, world, new AgentStrings(language), new EvalCard.Listener() {
                     @Override
                     public void onAnswer(int answer) {
                         prompt.answer(answer == EvalCard.ONCE ? AgentHost.EvalAnswer.ONCE
@@ -334,7 +348,9 @@ final class RelayAgentUi implements AgentHost.Ui {
         RelayMain.post(new Runnable() {
             @Override
             public void run() {
-                RelayAgentPresence.setRequest(account, page, card, actions);
+                // Browser v2 (docs/relay-browser-v2.md, 1.1): the dock under the page carries the hand-over (the bot's
+                // message, Done, I can't), so no card floats over the page; any card left from before goes.
+                RelayAgentPresence.setRequest(account, page, null, actions);
             }
         });
     }
@@ -361,9 +377,11 @@ final class RelayAgentUi implements AgentHost.Ui {
 
     private final class ConsentCardPrompt extends CardPrompt<AgentHost.ConsentAnswer> implements AgentHost.ConsentPrompt {
         final AgentHost.ConsentListener listener;
+        final AgentStrings strings;
 
-        ConsentCardPrompt(AgentHost.ConsentListener listener) {
+        ConsentCardPrompt(AgentHost.ConsentListener listener, AgentStrings strings) {
             this.listener = listener;
+            this.strings = strings;
         }
 
         @Override
@@ -390,14 +408,7 @@ final class RelayAgentUi implements AgentHost.Ui {
                 @Override
                 public void run() {
                     if (host == null || host.isEmpty() || !hosts.add(host) || card == null) return;
-                    StringBuilder b = new StringBuilder("It wants to open ");
-                    int i = 0;
-                    for (String h : hosts) {
-                        if (i > 0) b.append(i == hosts.size() - 1 ? " and " : ", ");
-                        b.append(h);
-                        i++;
-                    }
-                    card.view.setSubtitle(b.toString());
+                    card.view.setSubtitle(strings.wantsToOpen(new java.util.ArrayList<String>(hosts)));
                 }
             });
         }
@@ -405,7 +416,15 @@ final class RelayAgentUi implements AgentHost.Ui {
 
     @Override
     public AgentHost.ConsentPrompt askConsentCard(final String botName, final String host, final String detail, AgentHost.ConsentListener listener) {
-        final ConsentCardPrompt prompt = new ConsentCardPrompt(listener);
+        return askConsentCard(botName, host, detail, AgentLanguage.EN, listener);
+    }
+
+    /** The permission card in the conversation's language (docs/relay-browser-v2.md, D1; iOS consentStrings). */
+    @Override
+    public AgentHost.ConsentPrompt askConsentCard(final String botName, final String host, final String detail, final AgentLanguage language,
+                                                  AgentHost.ConsentListener listener) {
+        final AgentStrings strings = new AgentStrings(language);
+        final ConsentCardPrompt prompt = new ConsentCardPrompt(listener, strings);
         Boolean shown = RelayMain.call(new Callable<Boolean>() {
             @Override
             public Boolean call() {
@@ -413,9 +432,11 @@ final class RelayAgentUi implements AgentHost.Ui {
                 if (activity == null) return false;
                 // Never over the person's screen as a sheet, never taking the keyboard (§5.5).
                 org.relaychat.agent.android.ui.PromptCard view = new org.relaychat.agent.android.ui.PromptCard(activity, theme(), "permission",
-                        botName + " wants to use your browser", host != null && !host.isEmpty() ? "It wants to open " + host : "It wants to open pages for you",
+                        strings.wantsBrowser(botName), host != null && !host.isEmpty() ? strings.wantsToOpen(java.util.Collections.singletonList(host))
+                                : (language == AgentLanguage.RU ? strings.consentCardDetail() : "It wants to open pages for you"),
                         // Behind More: the sheet's text with its touch-and-hold hint (Always Allow is still a touch and hold).
-                        detail + "\n\n" + org.relaychat.agent.android.ui.ConsentCard.HINT, null, new String[]{"deny", "allow"}, new String[]{"Don't Allow", "Allow"});
+                        detail + "\n\n" + strings.consentHint(), null, new String[]{"deny", "allow"}, new String[]{strings.dontAllow(), strings.allow()});
+                view.setMoreTitles(strings.more(), language == AgentLanguage.RU ? strings.collapse() : "Less");
                 final RelayAgentPresence.Card card = new RelayAgentPresence.Card(account, view, "permission", botName, host);
                 prompt.card = card;
                 if (host != null && !host.isEmpty()) prompt.hosts.add(host);
@@ -427,7 +448,7 @@ final class RelayAgentUi implements AgentHost.Ui {
 
                     @Override
                     public void onHold(String id, View anchor) {
-                        HoldMenu.show(anchor, theme(), "Always Allow " + botName, false, new Runnable() {
+                        HoldMenu.show(anchor, theme(), strings.alwaysAllow(botName), false, new Runnable() {
                             @Override
                             public void run() {
                                 prompt.answer(AgentHost.ConsentAnswer.ALWAYS);
@@ -482,6 +503,17 @@ final class RelayAgentUi implements AgentHost.Ui {
     @Override
     public AgentHost.EvalPrompt askEvalCard(final String botName, final String origin, final String purpose, final String code, final String world,
                                             AgentHost.EvalListener listener) {
+        return askEvalCard(botName, origin, purpose, code, world, AgentLanguage.EN, listener);
+    }
+
+    /**
+     * The code card: its words in the purpose's language (the bot says…, Don't Allow) and the sheet behind Review… too;
+     * the title and Review… stay as iOS has them (English).
+     */
+    @Override
+    public AgentHost.EvalPrompt askEvalCard(final String botName, final String origin, final String purpose, final String code, final String world,
+                                            final AgentLanguage language, AgentHost.EvalListener listener) {
+        final AgentStrings strings = new AgentStrings(language);
         final EvalCardPrompt prompt = new EvalCardPrompt(listener);
         Boolean shown = RelayMain.call(new Callable<Boolean>() {
             @Override
@@ -497,10 +529,10 @@ final class RelayAgentUi implements AgentHost.Ui {
                     first.append(lines[i]);
                 }
                 if (lines.length > 3) first.append(" …");
-                String says = purpose != null && !purpose.isEmpty() ? "The bot says: " + org.relaychat.agent.policy.AgentText.clean(purpose) : "";
+                String says = purpose != null && !purpose.isEmpty() ? strings.botSays() + org.relaychat.agent.policy.AgentText.clean(purpose) : "";
                 org.relaychat.agent.android.ui.PromptCard view = new org.relaychat.agent.android.ui.PromptCard(activity, theme(), "code",
                         botName + " wants to run code on " + host, says, null, first.toString(),
-                        new String[]{"deny", "review"}, new String[]{"Don't Allow", "Review…"});
+                        new String[]{"deny", "review"}, new String[]{strings.dontAllow(), "Review…"});
                 final RelayAgentPresence.Card card = new RelayAgentPresence.Card(account, view, "code", botName, host);
                 prompt.card = card;
                 view.setListener(new org.relaychat.agent.android.ui.PromptCard.Listener() {
@@ -521,7 +553,7 @@ final class RelayAgentUi implements AgentHost.Ui {
                                 prompt.answerWith(answer);
                             }
                         });
-                        EvalCard evalCard = new EvalCard(a, theme(), botName, origin, purpose, code, world, new EvalCard.Listener() {
+                        EvalCard evalCard = new EvalCard(a, theme(), botName, origin, purpose, code, world, strings, new EvalCard.Listener() {
                             @Override
                             public void onAnswer(int answer) {
                                 sheetPrompt.answer(answer == EvalCard.ONCE ? AgentHost.EvalAnswer.ONCE
@@ -610,6 +642,20 @@ final class RelayAgentUi implements AgentHost.Ui {
                         }
 
                         @Override
+                        public void onCant() {
+                            AgentHost.BarActions a = barActions;
+                            if (a != null) runOff(a, "cant", false);
+                        }
+
+                        @Override
+                        public void onHeightChange() {
+                            // The dock grew or shrank (a state, the message): the page ends above it again.
+                            barMargin = -1;
+                            AgentBar b = bar;
+                            if (b != null) b.requestLayout();
+                        }
+
+                        @Override
                         public void onHide() {
                             // ⌄: the watched agent page goes back offscreen; the agent goes on (§5.4).
                             ArticleViewer v = barViewer.get();
@@ -623,18 +669,19 @@ final class RelayAgentUi implements AgentHost.Ui {
                 }
                 if (bar.getParent() != parent) {
                     detachBar();
-                    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-                    lp.leftMargin = AndroidUtilities.dp(12);
-                    lp.rightMargin = AndroidUtilities.dp(12);
+                    // Docked under the page (docs/relay-browser-v2.md, D3): full width on the window's bottom edge, above
+                    // the navigation bar and the keyboard; the page's WebView ends above it, so nothing is covered.
+                    FrameLayout.LayoutParams lp = AgentBar.dockedParams();
                     barMargin = -1;
-                    lp.bottomMargin = AndroidUtilities.dp(64) + AndroidUtilities.navigationBarHeight;
+                    lp.bottomMargin = AndroidUtilities.navigationBarHeight;
                     parent.addView(bar, lp);
                     barViewer = new WeakReference<ArticleViewer>(viewer);
                     placeAboveKeyboard(parent);
                     currentBar = new WeakReference<AgentBar>(bar);
                 }
-                bar.update(state.title(), state.codeLine, state.detail(), state.mode, state.forgettable,
-                        RelayAgentStage.entryOf(viewer) != null, state.cardCarriesDone);
+                bar.setDocked(true);
+                bar.updateDock(state.strings(), state.botName, state.title(), state.detail(), state.handOverMessage(), state.codeLine, state.mode,
+                        state.forgettable, state.declinable, RelayAgentStage.entryOf(viewer) != null);
                 bar.bringToFront();
             }
         }
@@ -649,6 +696,8 @@ final class RelayAgentUi implements AgentHost.Ui {
                     case "done": a.done(); break;
                     case "stop": a.stop(forget); break;
                     case "takeover": a.takeOver(); break;
+                    case "cant": a.cantDo(); break;
+                    case "pause": a.pauseByTouch(); break;
                     default: a.giveBack(); break;
                 }
             }
@@ -656,9 +705,12 @@ final class RelayAgentUi implements AgentHost.Ui {
     }
 
     /**
-     * Keeps the bar over the browser's bottom edge (64 dp above the navigation bar) and above the keyboard while one
-     * is up (8 dp above its top, as iOS's keyboardLayoutGuide constraint), in either hosting: the activity (adjustResize may already have shrunk the window
-     * view) or a dialog window. Checked before every frame; the layout changes only when the place does.
+     * Keeps the dock on the browser's bottom edge, right above the navigation bar, and above the keyboard while the
+     * page's field has it (docs/relay-browser-v2.md, review 2), in either hosting: the activity (adjustResize may already
+     * have shrunk the window view) or a dialog window. The page's WebView always ends at the dock's top (a resize, like
+     * Android Chrome's for the keyboard: fixed-position page elements move up too). While the browser's own address
+     * field or find in page has the keyboard the dock is hidden and the page is full height. Checked before every frame;
+     * the layout changes only when the place does.
      */
     private void placeAboveKeyboard(final ViewGroup parent) {
         final AgentBar b = bar;
@@ -669,20 +721,23 @@ final class RelayAgentUi implements AgentHost.Ui {
             @Override
             public boolean onPreDraw() {
                 if (b.getParent() != parent) return true;
+                ArticleViewer viewer = barViewer.get();
+                boolean chromeBusy = viewer != null && viewer.relayChromeBusy();
+                int visibility = chromeBusy ? View.GONE : View.VISIBLE;
+                if (b.getVisibility() != visibility) {
+                    b.setVisibility(visibility);
+                    return !insetWebView(-1);
+                }
                 WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(parent);
                 int ime = insets != null && insets.isVisible(WindowInsetsCompat.Type.ime()) ? insets.getInsets(WindowInsetsCompat.Type.ime()).bottom : 0;
                 int nav = insets != null ? insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom : AndroidUtilities.navigationBarHeight;
-                int resting = AndroidUtilities.dp(64) + nav;
                 int[] loc = new int[2];
                 parent.getLocationInWindow(loc);
                 int parentBottom = loc[1] + parent.getHeight();
                 int windowHeight = parent.getRootView().getHeight();
-                // iOS: the bar's bottom is min(the resting place, the keyboard's top - 8), the resting place measured
+                // The dock's bottom: above the navigation bar, or right on the keyboard's top while one is up, measured
                 // from the window's bottom (the window view may have shrunk with the keyboard already: adjustResize).
-                int bottom = parentBottom - resting;
-                if (ime > 0) {
-                    bottom = Math.min(windowHeight - resting, windowHeight - ime - AndroidUtilities.dp(8));
-                }
+                int bottom = Math.min(parentBottom, windowHeight - Math.max(nav, ime));
                 int margin = Math.max(0, parentBottom - bottom);
                 if (margin != barMargin) {
                     barMargin = margin;
@@ -693,12 +748,11 @@ final class RelayAgentUi implements AgentHost.Ui {
                         return false;
                     }
                 }
-                // While the keyboard is up the bar sits on the page right above it: the page's visible area ends above
-                // the bar, so the field the person types into is scrolled into view above it, not under it.
-                int barTop = parentBottom - margin - b.getHeight();
-                int limit = ime > 0 && b.isShown() && b.getHeight() > 0 ? barTop - AndroidUtilities.dp(8) : -1;
-                // O4: a request card docked at the bottom sits above the bar; the page ends above the card (keyboard
-                // up or not), so the card covers none of it and the field the person types into stays in view.
+                if (chromeBusy) return !insetWebView(-1);
+                // The page ends at the dock's top: the dock covers none of it, and the field the person types into, or
+                // the hand-over's spotlit field, is brought into what is left (the page script waits for the new height).
+                int barTop = parentBottom - margin - b.panelHeight();
+                int limit = b.isShown() && b.panelHeight() > 0 ? barTop : -1;
                 int cardTop = RelayAgentPresence.dockedCardTop(parent);
                 if (cardTop >= 0) limit = limit < 0 ? cardTop - AndroidUtilities.dp(8) : Math.min(limit, cardTop - AndroidUtilities.dp(8));
                 return !insetWebView(limit);
@@ -783,7 +837,8 @@ final class RelayAgentUi implements AgentHost.Ui {
             barPlacement = null;
         }
         HoldMenu current = HoldMenu.current();
-        if (current != null && current.title().startsWith("Stop and Forget")) current.dismiss();
+        // The dock's hold menu goes with the dock (its first item: Stop or Stop and Forget, in either language).
+        if (current != null && (current.title().startsWith("Stop") || current.title().startsWith("Стоп") || current.title().startsWith("Остановить"))) current.dismiss();
         AndroidUtilities.removeFromParent(bar);
     }
 
@@ -873,11 +928,17 @@ final class RelayAgentUi implements AgentHost.Ui {
                     return;
                 }
                 coverBot = botName;
-                cover = new AgentCover(container.getContext(), botName, new AgentCover.Listener() {
+                org.relaychat.agent.browserkit.AgentStrings strings = stringsOf(page);
+                cover = new AgentCover(container.getContext(), botName, strings.coverLabel(botName) + ". " + strings.coverHint(), new AgentCover.Listener() {
                     @Override
                     public void onTouched() {
-                        AgentBar b = currentBar();
-                        if (b != null) b.showHint(coverBot + " is working — tap Take over to help");
+                    }
+
+                    @Override
+                    public void onTapped() {
+                        // A tap (not a scroll) pauses the agent (docs/relay-browser-v2.md, D4): the command stops before
+                        // it acts, the cover stays until it returns, then the page is the person's.
+                        pause(page);
                     }
                 });
                 container.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -885,6 +946,35 @@ final class RelayAgentUi implements AgentHost.Ui {
                 covers.put(container, cover);
             }
         });
+    }
+
+    /** The dock's words for {@code page}: its bar state's language, else the chrome's. Main thread. */
+    private org.relaychat.agent.browserkit.AgentStrings stringsOf(AgentHost.BrowserPage page) {
+        if (page instanceof RelayBrowserHost.Page) {
+            Object[] st = barStates.get(((RelayBrowserHost.Page) page).viewer);
+            if (st != null) return ((AgentHost.BarState) st[0]).strings();
+        }
+        return new org.relaychat.agent.browserkit.AgentStrings(RelayBrowserV2.chromeLanguage(account));
+    }
+
+    /** A tap paused the agent on {@code page} (the cover's, or the page's between commands): the session decides. Main thread. */
+    private void pause(AgentHost.BrowserPage page) {
+        if (!(page instanceof RelayBrowserHost.Page)) return;
+        Object[] st = barStates.get(((RelayBrowserHost.Page) page).viewer);
+        if (st != null) runOff((AgentHost.BarActions) st[1], "pause", false);
+    }
+
+    /**
+     * A tap on a browser's page between commands (docs/relay-browser-v2.md, D4, review 5): while the dock is on it and
+     * no cover is up (the cover takes the taps during a command), the session pauses a live task. Main thread.
+     */
+    void pageTapped(ArticleViewer viewer) {
+        Object[] st = barStates.get(viewer);
+        if (st == null) return;
+        ViewGroup own = viewer.pages != null && viewer.pages[0] != null && viewer.pages[0].isWeb() ? viewer.pages[0].webViewContainer : null;
+        AgentCover c = own != null ? covers.get(own) : null;
+        if (c != null && c.getParent() == own) return;
+        runOff((AgentHost.BarActions) st[1], "pause", false);
     }
 
     /** The container a page's cover goes into (the web view container, or a bot app's). Main thread. */

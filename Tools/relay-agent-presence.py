@@ -285,7 +285,7 @@ def o2(a):
     time.sleep(1.0)
     menu = (r.pv().get("menu") or {}).get("items") or []
     titles = [m.get("title") for m in menu]
-    r.check("pill touch and hold: Watch, Take over, Stop <bot>", titles[:3] == ["Watch", "Take over", "Stop " + a.bot], titles)
+    r.check("pill touch and hold: Watch, Take over, Stop · <bot> (browser v2: iOS's words)", titles[:3] == ["Watch", "Take over", "Stop · " + a.bot], titles)
     r.shot("o2-06-pill-menu.png", "O2: touch and hold on the pill: Watch, Take over, Stop Gepetto", "menu")
     take = next((m for m in menu if m.get("title") == "Take over"), None)
     if take and take.get("rect"):

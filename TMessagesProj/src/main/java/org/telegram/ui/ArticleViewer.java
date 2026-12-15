@@ -4384,6 +4384,11 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             }
 
             @Override
+            protected String relayPageUrl() { // Relay: the ⋮ menu's favourites item (browser v2)
+                return pages != null && pages[0] != null && pages[0].isWeb() && pages[0].getWebView() != null ? pages[0].getWebView().getUrl() : null;
+            }
+
+            @Override
             protected void onAddressColorsChanged(int backgroundColor, int textColor) {
                 if (addressBarList != null) {
                     addressBarList.setColors(backgroundColor, textColor);
@@ -4394,7 +4399,8 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             protected void onAddressingProgress(float progress) {
                 super.onAddressingProgress(progress);
                 if (addressBarList != null) {
-                    addressBarList.setOpenProgress(progress);
+                    // Relay: over the start page the field opens alone; the start page stays (it lists the sites).
+                    addressBarList.setOpenProgress(org.telegram.relay.agent.RelayBrowserV2.showsStartPage(ArticleViewer.this) ? 0f : progress);
                 }
                 if (sheet != null) {
                     sheet.checkNavColor();
@@ -4491,6 +4497,12 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                             start = Math.min(sb.getSpanStart(spans[i]), start);
                             end = Math.max(sb.getSpanEnd(spans[i]), end);
                         }
+                        // Relay: a local address (127.0.0.1:8895/…, localhost:3000) opens over http; Uri.parse read its IP
+                        // as a scheme and nothing loaded (iOS QA 2026-12-14, B7).
+                        if (org.relaychat.agent.context.TypedAddress.isLocal(url)) {
+                            page.getWebView().loadUrl(org.relaychat.agent.context.TypedAddress.https(url));
+                            return;
+                        }
                         Uri uri = Utilities.uriParseSafe(url);
                         if (uri != null && TextUtils.equals(uri.getScheme(), "javascript")) return;
                         if (spans.length > 0 && start == 0 && end > 0 || uri != null && uri.getScheme() != null) {
@@ -4568,6 +4580,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             } else if (pagesStack.size() > 1) {
                 goBack();
             } else if (sheet != null) {
+                if (org.telegram.relay.agent.RelayBrowserV2.onClose(ArticleViewer.this)) return; // Relay: close ≠ stop on an agent's live page (browser v2)
                 sheet.dismiss(false);
             } else {
                 close(true, true);
@@ -4824,6 +4837,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                 url = BotWebViewContainer.magic2tonsite(url);
                 showDialog(new ShareAlert(parentActivity, null, url, false, url, false, AndroidUtilities.computePerceivedBrightness(actionBar.getBackgroundColor()) < .721f ? new DarkThemeResourceProvider() : null));
             } else if (id == WebActionBar.bookmark_item) {
+                if (org.telegram.relay.agent.RelayBrowserV2.onFavoriteItem(ArticleViewer.this)) return; // Relay: «В избранное» (browser v2)
                 String url;
                 final FrameLayout container;
                 if (pages[0].isWeb()) {
@@ -15144,6 +15158,12 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                 }
 
                 @Override
+                public boolean dispatchTouchEvent(MotionEvent ev) {
+                    org.telegram.relay.agent.RelayBrowserV2.onPageTouch(ArticleViewer.this, ev); // Relay: a tap pauses a live agent (browser v2, D4)
+                    return super.dispatchTouchEvent(ev);
+                }
+
+                @Override
                 protected void onURLChanged(String url, boolean first, boolean last) {
                     backButton = !first;
                     forwardButton = !last;
@@ -15382,6 +15402,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (isWeb()) {
                 BotWebViewContainer.MyWebView webView = webViewContainer.getWebView();
                 if (webView != null) {
+                    if (relayBlankPage(webView)) return ""; // Relay (browser v2): the start page's blank page has no title
                     return webView.getTitle();
                 }
             }
@@ -15410,6 +15431,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             if (isWeb()) {
                 BotWebViewContainer.MyWebView webView = webViewContainer.getWebView();
                 if (webView != null) {
+                    if (relayBlankPage(webView)) return ""; // Relay (browser v2): the start page's address reads empty, not about:blank
                     if (TextUtils.equals(lastUrl, webView.getUrl())) {
                         return lastFormattedUrl;
                     }
@@ -15815,7 +15837,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
 
         @Override
         public String getTitle() {
-            if (webView != null && !TextUtils.isEmpty(webView.getTitle())) {
+            if (webView != null && !TextUtils.isEmpty(webView.getTitle()) && !relayBlankPage(webView)) {
                 return webView.getTitle();
             }
             return super.getTitle();
@@ -16150,6 +16172,9 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                 goBack();
                 return true;
             }
+            // Relay: Back on a page an agent drives asks «Minimize / Stop the task», as ✕ does (close ≠ stop; iOS QA
+            // 2026-12-14: Back skipped the question).
+            if (org.telegram.relay.agent.RelayBrowserV2.onClose(ArticleViewer.this)) return true;
             relayBackDismiss = true; // Relay
             dismiss(false);
             return true;
@@ -16766,6 +16791,24 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             addressBarList.relayHideCurrent();
         }
         return clicked;
+    }
+
+    // Relay (browser v2): a blank page (about:blank, the start page's) shows no title or address.
+    static boolean relayBlankPage(android.webkit.WebView webView) {
+        String url = webView != null ? webView.getUrl() : null;
+        return url != null && url.startsWith("about:");
+    }
+
+    // Relay (browser v2, review 2): the browser's own field has the keyboard (the address field, find in page): the
+    // agent's dock hides and the page is full height.
+    public boolean relayChromeBusy() {
+        return actionBar != null && (actionBar.isAddressing() || actionBar.isSearching());
+    }
+
+    // Relay (browser v2, 1.7): the start page opens a site in this browser.
+    public void relayOpen(String url) {
+        if (pages == null || pages[0] == null || !pages[0].isWeb() || pages[0].getWebView() == null) return;
+        pages[0].getWebView().loadUrl(url);
     }
 
     // Relay: the address mode is up with its field focused (debug state for the Browser tile).

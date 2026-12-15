@@ -118,4 +118,20 @@ public class AgentProgressBlockTest {
         AgentProgressBlock.Props running = AgentProgressBlock.parse(sample("running", "remove", false));
         assertFalse(AgentProgressBlock.render(running, new AgentProgressBlock.Settings(false, false)).hidden);
     }
+
+    @Test
+    public void summariesAndDetailsFollowTheSettings() {
+        JsonObject object = sample("running", "collapse", true);
+        object.add("summaries", JsonParser.parseString("[{\"t\":4.8,\"text\":\"Сравниваю варианты\",\"icon\":\"💭\",\"src\":\"rules\"}]"));
+        AgentProgressBlock.Props props = AgentProgressBlock.parse(object);
+        assertNotNull(props);
+        assertEquals(1, props.summaries.size());
+        assertFalse(AgentProgressBlock.render(props, new AgentProgressBlock.Settings(false, null)).text.getText().contains("Сравниваю"));
+        String[] lines = AgentProgressBlock.render(props, new AgentProgressBlock.Settings(true, null, true, true)).text.getText().split("\n");
+        // Same time: the reasoning first, then the summary, then the step after them (as iOS).
+        assertEquals("🧠 The results list has two models", lines[3]);
+        assertEquals("💭 Сравниваю варианты", lines[4]);
+        String noDetails = AgentProgressBlock.render(props, new AgentProgressBlock.Settings(false, null, false, false)).text.getText();
+        assertFalse(noDetails.contains("client_browser"));
+    }
 }

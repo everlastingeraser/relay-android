@@ -260,6 +260,7 @@ public final class RelayAgentHooks {
             if (viewer == null || viewer.sheet == null || RelayAgentStageProbe.owns(viewer)) return; // probe pages: no browsing context
             RelayAgentCoordinator c = RelayAgentCoordinator.forViewer(viewer);
             if (c != null) c.browsing.pageChanged(viewer);
+            RelayBrowserV2.updateStartPage(viewer); // browser v2: the start page goes at the first navigation
         } catch (Throwable t) {
             Log.e(TAG, "browser page", t);
         }

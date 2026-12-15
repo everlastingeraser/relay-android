@@ -141,6 +141,14 @@ public final class RelayAgentDebug {
                 JsonObject s = c.session.debugState();
                 for (Map.Entry<String, JsonElement> e : s.entrySet()) extra.add(e.getKey(), e.getValue());
                 extra.addProperty("barView", c.ui.barText());
+                // Browser v2: the start page on the browser shown on top, the favourites.
+                extra.addProperty("startPage", RelayMain.call(new Callable<String>() {
+                    @Override
+                    public String call() {
+                        return RelayBrowserV2.startPageText(c.screens.shownViewer());
+                    }
+                }, ""));
+                extra.addProperty("favorites", RelayBrowserV2.favorites(account).toJson());
                 extra.addProperty("browsersMinimized", c.screens.minimizedCount());
                 extra.addProperty("browsersShown", c.screens.shownCount());
                 extra.addProperty("renderGone", RelayAgentHooks.renderGoneCount());
@@ -715,6 +723,31 @@ public final class RelayAgentDebug {
             case "stop-all":
                 c.session.stopAgent(false);
                 return true;
+            // Browser v2 (docs/relay-browser-v2.md): as if the person tapped the task's page (task= or the front one); a
+            // favourite added (url=, title=) or every one cleared; the agent's language pinned (lang=ru|en, "" unpins).
+            case "pause-touch":
+                extra.addProperty("paused", c.session.pauseByTouch(intent.getStringExtra("task")));
+                return true;
+            case "favorite-add":
+            case "favorite-clear": {
+                final String url = op.equals("favorite-add") ? intent.getStringExtra("url") : null;
+                final String title = intent.getStringExtra("title");
+                RelayMain.call(new Callable<Void>() {
+                    @Override
+                    public Void call() {
+                        RelayBrowserV2.debugFavorite(account, url, title);
+                        return null;
+                    }
+                }, null);
+                extra.addProperty("favorites", RelayBrowserV2.favorites(account).toJson());
+                return true;
+            }
+            case "language": {
+                String lang = intent.getStringExtra("lang");
+                c.session.languageOverride = org.relaychat.agent.browserkit.AgentLanguage.fromCode(lang);
+                extra.addProperty("language", c.session.chromeLanguage().code);
+                return true;
+            }
             case "task-list": {
                 boolean on = !"0".equals(intent.getStringExtra("on"));
                 c.session.showTaskList(on);

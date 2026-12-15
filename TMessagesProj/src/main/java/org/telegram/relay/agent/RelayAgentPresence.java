@@ -312,8 +312,9 @@ final class RelayAgentPresence {
                 pill.update("done", doneText, "", false, doneText);
             } else {
                 String title = p.who() + (p.title.isEmpty() && !p.host.isEmpty() ? " · " + p.host : "");
-                String line = p.attention() ? "Needs you: " + p.attention
-                        : p.personHasPage ? "You have the page" : "working".equals(p.state) ? (p.activity.isEmpty() ? "Working…" : p.activity) : "Idle";
+                // Browser v2 (D1): the task's language (iOS AgentPresenceState.activityLine).
+                org.relaychat.agent.browserkit.AgentStrings words = p.strings();
+                String line = activityLine(p, words);
                 if (!p.title.isEmpty() && !p.host.isEmpty() && !p.attention()) line = p.host + " · " + line;
                 String description;
                 if (all.size() >= 2) {
@@ -321,13 +322,16 @@ final class RelayAgentPresence {
                     for (int i = 0; i < all.size(); i++) {
                         AgentHost.Presence t = all.get(i);
                         if (i > 0) d.append("; ");
+                        org.relaychat.agent.browserkit.AgentStrings ts = t.strings();
                         d.append(t.botName).append(t.title.isEmpty() ? (t.host.isEmpty() ? "" : ", " + t.host) : ", " + t.title)
-                                .append(t.attention() ? ", needs you" : "working".equals(t.state) ? ", working" : ", idle");
+                                .append(", ").append(t.attention() ? ts.stateNeedsYou() : "working".equals(t.state) ? ts.stateWorking() : ts.stateIdle());
                     }
                     d.append(". Double-tap to show them.");
                     description = d.toString();
                 } else {
-                    description = p.who() + " is browsing " + (p.host.isEmpty() ? "a page" : p.host) + ". Double-tap to watch.";
+                    description = words.language == org.relaychat.agent.browserkit.AgentLanguage.RU
+                            ? words.coverLabel(p.who()) + (p.host.isEmpty() ? "" : " · " + p.host) + ". " + words.doubleTapToWatch()
+                            : p.who() + " is browsing " + (p.host.isEmpty() ? "a page" : p.host) + ". " + words.doubleTapToWatch();
                 }
                 pill.update(p.state, title, line, p.awake, description);
                 scheduleThumb(p);
@@ -339,7 +343,7 @@ final class RelayAgentPresence {
             if (pill.getVisibility() == View.VISIBLE && "attention".equals(pill.state())) pill.update("idle", "", "", false, "");
             pill.setVisibility(View.GONE);
             HoldMenu m = HoldMenu.current();
-            if (m != null && m.title().startsWith("Watch")) m.dismiss();
+            if (m != null && (m.title().startsWith("Watch") || m.title().startsWith("Смотреть"))) m.dismiss();
             if (!done) doneText = null;
             // Independent review (minor): a card put away behind the pill's badge would be unreachable while the pill is
             // hidden (the page watched from the menu or the notification): it comes back on screen, newest first.
@@ -458,12 +462,12 @@ final class RelayAgentPresence {
         java.util.List<org.relaychat.agent.android.ui.TaskList.Row> rows = new ArrayList<org.relaychat.agent.android.ui.TaskList.Row>();
         for (AgentHost.Presence t : all) {
             if (t.cloud) { // cloud hand-off: a remote task, with the glyph and "in the cloud"
-                rows.add(new org.relaychat.agent.android.ui.TaskList.Row(t.key, "☁ " + t.who(), (t.host.isEmpty() ? "" : t.host + " · ") + "in the cloud"
-                        + (t.attention() ? " · Needs you" : ""), t.state, false, null));
+                org.relaychat.agent.browserkit.AgentStrings cs = t.strings();
+                rows.add(new org.relaychat.agent.android.ui.TaskList.Row(t.key, "☁ " + t.who(), (t.host.isEmpty() ? "" : t.host + " · ") + cs.inCloud()
+                        + (t.attention() ? " · " + cs.needsYou() : ""), t.state, false, null));
                 continue;
             }
-            String line = (t.host.isEmpty() ? "" : t.host + " · ") + (t.attention() ? "Needs you: " + t.attention
-                    : t.personHasPage ? "You have the page" : "working".equals(t.state) ? (t.activity.isEmpty() ? "Working…" : t.activity) : "Idle");
+            String line = (t.host.isEmpty() ? "" : t.host + " · ") + activityLine(t, t.strings());
             rows.add(new org.relaychat.agent.android.ui.TaskList.Row(t.key, t.who(), line, t.state, t.awake, thumbOf(t)));
         }
         AgentPill pill = l.pill();
@@ -543,6 +547,17 @@ final class RelayAgentPresence {
         }
     }
 
+    /**
+     * The second line without the site (iOS AgentPresenceState.activityLine), in the task's language: the request, the
+     * person's page, the step, or what it does between steps.
+     */
+    static String activityLine(AgentHost.Presence p, org.relaychat.agent.browserkit.AgentStrings s) {
+        if (p.attention()) return s.needsYou(p.attention);
+        if (p.personHasPage) return s.youHaveThePage();
+        if (!p.activity.isEmpty() && "working".equals(p.state)) return p.activity;
+        return "working".equals(p.state) ? s.workingEllipsis() : (p.awake ? s.thinking() : s.idle());
+    }
+
     /** A row's menu: Watch, Take over, Stop, and for an always-allowed bot "Stop all of <bot>'s tasks and forget". */
     private static void rowMenu(final String key, View anchor) {
         AccountState s = state(UserConfig.selectedAccount);
@@ -559,10 +574,11 @@ final class RelayAgentPresence {
             });
             return;
         }
+        final org.relaychat.agent.browserkit.AgentStrings words = row.strings();
         java.util.List<String> titles = new ArrayList<String>();
         java.util.List<Boolean> red = new ArrayList<Boolean>();
         java.util.List<Runnable> picks = new ArrayList<Runnable>();
-        titles.add("Watch");
+        titles.add(words.watch());
         red.add(false);
         picks.add(new Runnable() {
             @Override
@@ -576,7 +592,7 @@ final class RelayAgentPresence {
                 });
             }
         });
-        titles.add("Take over");
+        titles.add(words.takeOver());
         red.add(false);
         picks.add(new Runnable() {
             @Override
@@ -590,7 +606,7 @@ final class RelayAgentPresence {
                 });
             }
         });
-        titles.add("Stop " + row.who());
+        titles.add(words.stop() + " · " + row.who());
         red.add(true);
         picks.add(new Runnable() {
             @Override
@@ -604,7 +620,7 @@ final class RelayAgentPresence {
             }
         });
         if (row.forgettable) {
-            titles.add("Stop all of " + row.botName + "'s tasks and forget");
+            titles.add(words.stopAllOf(row.botName));
             red.add(true);
             picks.add(new Runnable() {
                 @Override
@@ -636,10 +652,11 @@ final class RelayAgentPresence {
         // Every item acts on the task the pill showed when the menu opened, not the one in front when it is picked
         // (another task may come to the front meanwhile: independent review 3).
         final String frontKey = p.key;
+        final org.relaychat.agent.browserkit.AgentStrings words = p.strings();
         java.util.List<String> titles = new ArrayList<String>();
         java.util.List<Boolean> red = new ArrayList<Boolean>();
         java.util.List<Runnable> picks = new ArrayList<Runnable>();
-        titles.add("Watch");
+        titles.add(words.watch());
         red.add(false);
         picks.add(new Runnable() {
             @Override
@@ -653,7 +670,7 @@ final class RelayAgentPresence {
                 });
             }
         });
-        titles.add("Take over");
+        titles.add(words.takeOver());
         red.add(false);
         picks.add(new Runnable() {
             @Override
@@ -667,7 +684,7 @@ final class RelayAgentPresence {
                 });
             }
         });
-        titles.add("Stop " + p.who());
+        titles.add(words.stop() + " · " + p.who());
         red.add(true);
         picks.add(new Runnable() {
             @Override
@@ -682,7 +699,7 @@ final class RelayAgentPresence {
             }
         });
         if (tasksOf(p).size() >= 2) {
-            titles.add("Stop all");
+            titles.add(words.stopAll());
             red.add(true);
             picks.add(new Runnable() {
                 @Override
@@ -697,7 +714,7 @@ final class RelayAgentPresence {
             });
         }
         if (p.forgettable) {
-            titles.add("Stop and Forget Permission");
+            titles.add(words.stopAndForget());
             red.add(true);
             picks.add(new Runnable() {
                 @Override
@@ -793,7 +810,7 @@ final class RelayAgentPresence {
         if ("code".equals(c.kind)) RelayAgentNotifications.cancelEvalWaiting();
         if ("permission".equals(c.kind) && waitingPermission() == null) RelayAgentNotifications.cancelConsentWaiting();
         HoldMenu m = HoldMenu.current();
-        if (m != null && m.title().startsWith("Always Allow")) m.dismiss();
+        if (m != null && (m.title().startsWith("Always Allow") || m.title().startsWith("Всегда разрешать"))) m.dismiss();
         refresh();
     }
 
@@ -1067,6 +1084,25 @@ final class RelayAgentPresence {
             }
             r.add("rects", rects);
             o.add("requestCard", r);
+        } else {
+            // Browser v2 (docs/relay-browser-v2.md, 1.1): the dock under the watched page is the request card (the bot's
+            // message, Done, I can't, Stop): reported in its place so the checks of the card read the dock.
+            org.relaychat.agent.android.ui.AgentBar dock = RelayAgentUi.currentBar();
+            if (dock != null && dock.isShown() && dock.debugText().contains("[Done]")) {
+                JsonObject r = new JsonObject();
+                r.addProperty("text", dock.debugText());
+                r.addProperty("docked", "dock");
+                r.addProperty("collapsed", false);
+                JsonObject rects = new JsonObject();
+                for (String id : new String[]{"done", "cant", "stop"}) {
+                    Rect rr = dock.rectOf(id);
+                    if (rr != null && !rr.isEmpty()) rects.add(id, RelayAgentUi.rect(rr));
+                }
+                Rect whole = dock.rectOf("bar");
+                if (whole != null) rects.add("card", RelayAgentUi.rect(whole));
+                r.add("rects", rects);
+                o.add("requestCard", r);
+            }
         }
         HoldMenu m = HoldMenu.current();
         if (m != null) {

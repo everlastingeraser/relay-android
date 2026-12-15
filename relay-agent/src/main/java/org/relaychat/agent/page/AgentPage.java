@@ -426,12 +426,48 @@ public final class AgentPage {
 
     // MARK: Overlays (what the person sees the agent do)
 
+    /** The agent's colour on the page: the ring and its label (the lab's purple; docs/relay-browser-v2.md, 1.5). */
+    public static final String RING_COLOR = "#7B61FF";
+
     public void highlight(int index) {
-        call("highlight", index, "#2AABEE", "");
+        highlight(index, "");
     }
 
+    /**
+     * Rings the element and, with a {@code label}, puts the step beside it (docs/relay-browser-v2.md, 1.5): the person
+     * sees what the next tap does («Нажимаю «В корзину»»).
+     */
+    public void highlight(int index, String label) {
+        call("highlight", index, RING_COLOR, label != null ? label : "");
+    }
+
+    /** Takes the ring and its label off: they fade out ~1.2 s after the step (the person reads what the agent did). */
     public void clearHighlight() {
         call("clearHighlight");
+    }
+
+    /** At once, not after the fade (before the bot's own screenshot). */
+    public void clearHighlightNow() {
+        call("clearHighlight", "now");
+    }
+
+    /**
+     * "Needs you" (docs/relay-browser-v2.md, 1.4): an orange ring and a dim around field {@code index}, scrolled into the
+     * middle of the page's view once the page has its new height (the dock under it). False when the index names no
+     * element here (or one in a frame of another site).
+     */
+    public boolean spotlight(int index) {
+        return isTrue(call("relaySpotlight", index));
+    }
+
+    /** Takes the spotlight off. */
+    public void clearSpotlight() {
+        call("relayClearSpotlight");
+    }
+
+    /** Brings the focused field (or the spotlit one) back into view after the page's height changed (the dock, the keyboard). */
+    public void revealFocus() {
+        call("relayRevealFocus");
     }
 
     public void showMarks() {

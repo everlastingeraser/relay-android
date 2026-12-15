@@ -3,6 +3,11 @@ package org.relaychat.agent.session;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
+import org.relaychat.agent.browserkit.AgentLanguage;
+import org.relaychat.agent.browserkit.AgentStepPhrase;
+import org.relaychat.agent.browserkit.AgentStrings;
+import org.relaychat.agent.browserkit.StartPageModel;
+import org.relaychat.agent.page.AgentPage;
 import org.relaychat.agent.page.PageRuntime;
 import org.relaychat.agent.observe.PageSnapshot;
 import org.relaychat.agent.policy.AgentText;
@@ -194,6 +199,59 @@ public final class AgentSession implements PluginEvents.Listener {
     private int claimsInFlight;
     /** The pill as last shown (null: none). */
     private AgentHost.Presence presence;
+
+    // MARK: Language (docs/relay-browser-v2.md, D1 and review 9)
+
+    /** Pins every agent string (the debug remote, tests), whatever the conversation's language; null: none. */
+    public volatile AgentLanguage languageOverride;
+    /** The person's last conversation language with a bot (chrome without a conversation); the host restores it. */
+    private volatile AgentLanguage rememberedLanguage;
+    /** The device's preferred languages, first first (the host sets the system's; never the app's forced English). */
+    public volatile List<String> preferredLanguages = java.util.Collections.singletonList("en");
+
+    /** Where the remembered language is kept (Android: SharedPreferences). */
+    public interface LanguageMemory {
+        void remember(AgentLanguage language);
+    }
+
+    public volatile LanguageMemory languageMemory;
+
+    /** The remembered conversation language, as the host stored it (at start), or null. */
+    public void restoreLanguage(AgentLanguage language) {
+        rememberedLanguage = language;
+    }
+
+    public AgentLanguage rememberedLanguage() {
+        return rememberedLanguage;
+    }
+
+    /** The chrome's language when no conversation says it (the start page, the close question of an unknown page). */
+    public AgentLanguage chromeLanguage() {
+        AgentLanguage o = languageOverride;
+        if (o != null) return o;
+        return AgentLanguage.resolve(null, null, rememberedLanguage, preferredLanguages);
+    }
+
+    /**
+     * The dock's code permission line (EvalGrants.barLine, English) in the task's language: «</> Может выполнять свой
+     * код на … без вопросов».
+     */
+    static String codeGrantLine(String line, AgentStrings strings) {
+        if (line == null || strings.language == AgentLanguage.EN) return line;
+        String always = "</> Always allowed to run code on ";
+        String own = "</> Can run its own code on ";
+        String site = null;
+        if (line.startsWith(always)) {
+            site = line.substring(always.length());
+        } else if (line.startsWith(own) && line.endsWith(" without asking")) {
+            site = line.substring(own.length(), line.length() - " without asking".length());
+        }
+        if (site == null) return line;
+        return "</> " + strings.codeGrant("allowed sites".equals(site) ? "разрешённых сайтах" : site);
+    }
+
+    /** Touch pause (docs/relay-browser-v2.md, review 6): a command that arrives while a touch paused the agent waits this long. */
+    public volatile long pauseHoldMs = 15_000;
     private final List<String> events = new ArrayList<String>();
     /** Claims sent and their outcome (debug state, tests). */
     private int claims;
@@ -1442,7 +1500,14 @@ public final class AgentSession implements PluginEvents.Listener {
         }
         // The command's task (made when it has none): its own queue, run concurrently with the other tasks.
         Task t = task(command);
+        t.noteLanguage(command);
         if (t.personHasPage()) {
+            if (t.pausedByTouch) {
+                // A tap paused the agent: the command waits a little for «Продолжить» (docs/relay-browser-v2.md,
+                // review 6) rather than ending the bot's turn at once.
+                t.holdWhilePaused(command);
+                return;
+            }
             t.refuseWhilePersonHasPage(command);
             return;
         }
@@ -1515,6 +1580,12 @@ public final class AgentSession implements PluginEvents.Listener {
     private void cancel(String id) {
         cancelledIds.add(id);
         for (Task t : tasks.values()) {
+            // Held while a touch paused the agent (docs/relay-browser-v2.md, review 6).
+            AgentCommand held = t.takeHeld(id);
+            if (held != null) {
+                deliver(AgentResult.failure("cancelled", "the bot cancelled this command before it ran"), held);
+                return;
+            }
             for (Iterator<AgentCommand> it = t.queue.iterator(); it.hasNext(); ) {
                 AgentCommand command = it.next();
                 if (command.id.equals(id)) {
@@ -1540,12 +1611,14 @@ public final class AgentSession implements PluginEvents.Listener {
     private AgentHost.ConsentAnswer askConsent(final AgentCommand command, final Task t, boolean[] unanswered) {
         String url = command.string("url");
         String wantedHost = "";
-        String detail = CONSENT_DETAIL;
+        // The question in the language of the conversation that asked it (docs/relay-browser-v2.md, D1).
+        final AgentStrings strings = t.strings();
+        String detail = strings.consentDetail();
         if (url != null) {
             String host = Executor.uriHost(url);
             if (host == null) host = Executor.uriHost("https://" + url);
             if (host != null) {
-                detail = "It wants to open " + host + ".\n\n" + detail;
+                detail = strings.wantsToOpen(java.util.Collections.singletonList(host)) + "\n\n" + detail;
                 wantedHost = host;
             }
         }
@@ -1580,8 +1653,8 @@ public final class AgentSession implements PluginEvents.Listener {
                 }
             };
             final AgentHost.ConsentPrompt prompt = offscreen
-                    ? ui.askConsentCard(AgentText.clean(command.botName(), 60), host, CONSENT_DETAIL, listener)
-                    : ui.askConsent(command.botName(), sheetDetail, listener);
+                    ? ui.askConsentCard(AgentText.clean(command.botName(), 60), host, strings.consentDetail(), strings.language, listener)
+                    : ui.askConsent(command.botName(), sheetDetail, strings.language, listener);
             onSessionRun(new Runnable() {
                 @Override
                 public void run() {
@@ -1943,6 +2016,7 @@ public final class AgentSession implements PluginEvents.Listener {
         } else if (presence != null && !"done".equals(presence.state)) {
             next = new AgentHost.Presence("done", presence.botName, presence.host, "", null, false, false, false, presence.page);
             next.title = presence.title;
+            next.lang = presence.lang;
             next.key = presence.key;
         }
         if (next != null && noticeText != null && clock.elapsedMs() < noticeUntil) {
@@ -1953,6 +2027,7 @@ public final class AgentSession implements PluginEvents.Listener {
         if (next == null && noticeText != null) {
             // The eviction emptied the stage: the notice still shows (as a done pill with the line).
             next = new AgentHost.Presence("done", "Agent", "", "", null, false, false, false, null);
+            next.lang = chromeLanguage();
             next.notice = noticeText;
         }
         if (next == null ? presence == null : next.equals(presence)) {
@@ -2123,6 +2198,55 @@ public final class AgentSession implements PluginEvents.Listener {
             }
         });
         return t != null && t.giveBackPage();
+    }
+
+    /**
+     * Touch pauses the agent (docs/relay-browser-v2.md, D4): as if the person tapped the task's page (the debug remote,
+     * the Lab). {@code key} null: the front task. True when it paused. Not on the main thread.
+     */
+    public boolean pauseByTouch(final String key) {
+        Task t = onSession(new Callable<Task>() {
+            @Override
+            public Task call() {
+                return taskOrFront(key);
+            }
+        });
+        return t != null && t.pauseByTouch();
+    }
+
+    /**
+     * Close ≠ stop (docs/relay-browser-v2.md, review 14): the live task on {@code page} (a command runs, waits, or ended
+     * within the keep-awake gap, or the person has its page), as {task key, «bot · title», language code}; null when
+     * none. Any thread (the session's snapshot of tasks, no session call).
+     */
+    public String[] liveTaskOn(AgentHost.BrowserPage page) {
+        if (page == null) return null;
+        for (Task t : taskSnapshot) {
+            AgentHost.BrowserPage b = t.browser;
+            if (b == null || !b.equals(page)) continue;
+            boolean live = t.drivingPage != null || t.personControl || t.liveSince();
+            if (!live) continue;
+            String bot = t.botName != null && !t.botName.isEmpty() ? t.botName : "Agent";
+            return new String[]{t.key, bot + (t.title.isEmpty() ? "" : " · " + t.title), t.language().code};
+        }
+        return null;
+    }
+
+    /**
+     * The start page's «Сейчас идёт» (docs/relay-browser-v2.md, 1.7): every live task of the account with a page, in
+     * the chrome's language. Any thread.
+     */
+    public List<StartPageModel.LiveTask> startPageTasks() {
+        List<StartPageModel.LiveTask> out = new ArrayList<StartPageModel.LiveTask>();
+        for (Task t : taskSnapshot) {
+            if (t.browser == null || !(t.drivingPage != null || t.personControl || t.liveSince())) continue;
+            String state = t.handOverIdNow != null ? StartPageModel.LiveTask.NEEDS_YOU
+                    : t.personControl ? StartPageModel.LiveTask.PERSON_HAS_PAGE
+                    : t.drivingPage != null ? StartPageModel.LiveTask.WORKING : StartPageModel.LiveTask.WAITING;
+            String line = t.handOverIdNow != null ? t.handOverLine : t.lastStepNow;
+            out.add(new StartPageModel.LiveTask(t.key, t.botName != null && !t.botName.isEmpty() ? t.botName : "Agent", t.title, t.pageUrlCached != null ? AgentStepPhrase.siteOf(t.pageUrlCached) : "", state, line));
+        }
+        return out;
     }
 
     public boolean giveBackPage() {
@@ -2718,6 +2842,9 @@ public final class AgentSession implements PluginEvents.Listener {
                 s.addProperty("appActive", app.isForeground());
                 s.addProperty("selectedAccount", app.isSelectedAccount());
                 s.addProperty("bar", front != null && front.barShown ? front.barState().text() : "");
+                s.addProperty("pausedByTouch", front != null && front.pausedByTouch);
+                s.addProperty("held", front != null ? front.held.size() : 0);
+                s.addProperty("language", front != null ? front.language().code : chromeLanguage().code);
                 s.addProperty("inputMode", inputMode.name().toLowerCase());
                 s.addProperty("lastInput", front != null ? front.executor.lastInput : "");
                 s.addProperty("seenIds", store.seenCount());
@@ -2846,13 +2973,14 @@ public final class AgentSession implements PluginEvents.Listener {
             Task local = tasks.get(t.key);
             if (local != null && local.hasLivePage()) continue;
             boolean needs = t.handover != null;
-            String message = needs ? (t.handover.message != null && !t.handover.message.isEmpty() ? AgentText.clean(t.handover.message, 200) : "Needs you") : null;
+            String message = needs ? (t.handover.message != null && !t.handover.message.isEmpty() ? AgentText.clean(t.handover.message, 200) : new AgentStrings(chromeLanguage()).needsYou()) : null;
             boolean forgettable = permissions != null && permissions.alwaysAllowed.contains(t.bot);
             AgentHost.Presence p = new AgentHost.Presence(needs ? "attention" : "idle", AgentText.clean(t.botName == null || t.botName.isEmpty() ? "Agent" : t.botName, 60),
                     t.site, "in the cloud", message, false, false, forgettable, null);
             p.key = t.key;
             p.title = t.title != null ? t.title : "";
             p.cloud = true;
+            p.lang = chromeLanguage();
             all.add(p);
         }
     }
@@ -3441,7 +3569,11 @@ public final class AgentSession implements PluginEvents.Listener {
         AgentHost.RequestCard requestCard;
         long lastDriveAt = -1;
         /** When the last command finished (offscreen idle close). */
-        long lastCommandEndAt = -1;
+        volatile long lastCommandEndAt = -1;
+        /** For other threads (the start page, close ≠ stop): the hand-over, its message, the last step. */
+        volatile String handOverIdNow;
+        volatile String handOverLine = "";
+        volatile String lastStepNow = "";
         AgentHost.BrowserPage personMinimized;
         long takenOverSince = -1;
         String takeOverId;
@@ -3451,6 +3583,16 @@ public final class AgentSession implements PluginEvents.Listener {
         int giveBackSeconds;
         ScheduledFuture<?> personTimer;
         String barActivity = "";
+        /** The current step's line with its icon («👆 Нажимаю «В корзину»»), "" between commands; the last one stays. */
+        String stepLine = "";
+        String lastStep = "";
+        /** The task's language, latched from the first text of the conversation that tells it (D1, review 9). */
+        volatile AgentLanguage language;
+        /** The person's tap paused the agent (Take over by touch): commands are held, not refused (review 6). */
+        boolean pausedByTouch;
+        /** Commands held while paused by touch, each with its own timer (within its own deadline). */
+        final List<AgentCommand> held = new ArrayList<AgentCommand>();
+        final Map<String, ScheduledFuture<?>> heldTimers = new HashMap<String, ScheduledFuture<?>>();
         String barMode = "driving";
         String barReason;
         boolean barShown;
@@ -4444,10 +4586,180 @@ public final class AgentSession implements PluginEvents.Listener {
             post(new Runnable() {
                 @Override
                 public void run() {
+                    // An empty line ends the step: the dock keeps the last step (without its "…"); the chip says it thinks.
                     barActivity = text;
+                    stepLine = text;
+                    if (!text.isEmpty()) lastStep = text;
                     updateBar();
                 }
             });
+        }
+
+        /**
+         * The step a command takes, in the task's language and the chat's words (docs/relay-browser-v2.md, D2): the dock
+         * and the chip show it; its text goes beside the ring. Runner thread.
+         */
+        @Override
+        public String step(String action, String label, String value, String title, String english) {
+            final AgentStepPhrase.Step step = AgentStepPhrase.step(action, label, value, title, language());
+            post(new Runnable() {
+                @Override
+                public void run() {
+                    barActivity = step.text;
+                    stepLine = step.line();
+                    lastStep = step.line();
+                    lastStepNow = lastStep;
+                    updateBar();
+                    updatePresence();
+                }
+            });
+            return step.text;
+        }
+
+        /** The task's language: the override, the latched one, a Russian title, the remembered one, the device's. */
+        AgentLanguage language() {
+            AgentLanguage o = languageOverride;
+            if (o != null) return o;
+            AgentLanguage l = language;
+            if (l != null) return l;
+            AgentLanguage name = AgentLanguage.detectName(title);
+            return AgentLanguage.resolve(name != null ? name.code : null, null, rememberedLanguage, preferredLanguages);
+        }
+
+        AgentStrings strings() {
+            return new AgentStrings(language());
+        }
+
+        /**
+         * Session thread: latches the task's language from the first text of the conversation that tells it: a
+         * plugin's {@code lang}, a Russian title, the bot's own sentences (a hand-over message, its reason, an eval's
+         * purpose). Never what it types: a search says nothing about the conversation. Remembered for chrome without one.
+         */
+        void noteLanguage(AgentCommand command) {
+            if (language != null) return;
+            AgentLanguage[] candidates = {
+                    AgentLanguage.fromCode(command.string("lang")),
+                    AgentLanguage.detectName(command.taskTitle),
+                    AgentLanguage.detect(command.string("message")),
+                    AgentLanguage.detect(command.string("reason")),
+                    AgentLanguage.detect(command.string("purpose")),
+            };
+            for (AgentLanguage l : candidates) {
+                if (l == null) continue;
+                language = l;
+                rememberedLanguage = l;
+                LanguageMemory memory = languageMemory;
+                if (memory != null) {
+                    try {
+                        memory.remember(l);
+                    } catch (RuntimeException ignore) {
+                        // the host's store failed: the latch stands
+                    }
+                }
+                updateBar();
+                updatePresence();
+                return;
+            }
+        }
+
+        /** Any thread: the last command ended within the keep-awake gap. */
+        boolean liveSince() {
+            long end = lastCommandEndAt;
+            return end >= 0 && clock.elapsedMs() - end < awake.timing.gapMs;
+        }
+
+        /** Session thread: the task is live (a command runs, waits, or ended within the keep-awake gap: D4, review 5). */
+        boolean live() {
+            if (executing || running != null || !queue.isEmpty()) return true;
+            return lastCommandEndAt >= 0 && clock.elapsedMs() - lastCommandEndAt < awake.timing.gapMs;
+        }
+
+        /**
+         * A tap on the task's page (the cover while a command runs, or the page between commands): the agent pauses and
+         * the page is the person's («Страница у вас · Продолжить»). Only while the task is live, never while its
+         * permission or code question is up, on a bot's app, or when the person already has the page.
+         */
+        boolean pauseByTouch() {
+            return onSession(new Callable<Boolean>() {
+                @Override
+                public Boolean call() {
+                    if (handOverId != null || takenOverSince >= 0 || browser == null || browser.appId() != null) return false;
+                    if (waitingConsent || evalTask == Task.this || !live()) return false;
+                    pausedByTouch = true;
+                    note("task " + key + ": paused by a touch on the page");
+                    return true;
+                }
+            }) && pauseTakeOver();
+        }
+
+        private boolean pauseTakeOver() {
+            if (takeOver()) return true;
+            onSessionRun(new Runnable() {
+                @Override
+                public void run() {
+                    pausedByTouch = false;
+                }
+            });
+            return false;
+        }
+
+        /**
+         * Session thread: a command that came while a touch paused the agent waits up to {@link #pauseHoldMs} (within its
+         * own deadline) for «Продолжить», then is refused as any command while the person has the page.
+         */
+        void holdWhilePaused(final AgentCommand command) {
+            held.add(command);
+            note("task " + key + ": " + command.action + " held while paused by touch");
+            // The device keeps deadlines on its own elapsed clock (withDeadline at the claim).
+            long left = command.deadlineMs() > 0 ? command.deadlineMs() - clock.elapsedMs() - 3_000 : pauseHoldMs;
+            long wait = Math.max(500, Math.min(pauseHoldMs, left));
+            final String id = command.id;
+            try {
+                heldTimers.put(id, handoverLane.schedule(new Runnable() {
+                    @Override
+                    public void run() {
+                        post(new Runnable() {
+                            @Override
+                            public void run() {
+                                heldTimers.remove(id);
+                                AgentCommand c = takeHeld(id);
+                                if (c == null) return;
+                                if (personHasPage()) {
+                                    refuseWhilePersonHasPage(c);
+                                } else {
+                                    queue.addLast(c);
+                                    runNext();
+                                }
+                            }
+                        });
+                    }
+                }, wait, TimeUnit.MILLISECONDS));
+            } catch (RuntimeException ignore) {
+                // shut down
+            }
+        }
+
+        /** Session thread: the held command {@code id} leaves the hold (its timer goes), or null. */
+        AgentCommand takeHeld(String id) {
+            for (Iterator<AgentCommand> it = held.iterator(); it.hasNext(); ) {
+                AgentCommand c = it.next();
+                if (c.id.equals(id)) {
+                    it.remove();
+                    ScheduledFuture<?> timer = heldTimers.remove(id);
+                    if (timer != null) timer.cancel(false);
+                    return c;
+                }
+            }
+            return null;
+        }
+
+        /** Session thread: every held command leaves the hold (resumed, stopped, closed); their timers go. */
+        List<AgentCommand> takeAllHeld() {
+            List<AgentCommand> out = new ArrayList<AgentCommand>(held);
+            held.clear();
+            for (ScheduledFuture<?> timer : heldTimers.values()) timer.cancel(false);
+            heldTimers.clear();
+            return out;
         }
 
         @Override
@@ -4501,10 +4813,13 @@ public final class AgentSession implements PluginEvents.Listener {
                     latch.countDown();
                 }
             };
-            // Offscreen: a card whose Review… opens the code sheet at the person's tap (§5.5).
+            // Offscreen: a card whose Review… opens the code sheet at the person's tap (§5.5). In the language of the
+            // bot's purpose, else the task's (docs/relay-browser-v2.md, D1).
+            AgentLanguage said = AgentLanguage.detect(purpose);
+            final AgentLanguage lang = said != null ? said : language();
             final AgentHost.EvalPrompt prompt = offscreen
-                    ? ui.askEvalCard(AgentText.clean(command.botName(), 60), origin, purpose, code, world, listener)
-                    : ui.askEval(command.botName(), origin, purpose, code, world, listener);
+                    ? ui.askEvalCard(AgentText.clean(command.botName(), 60), origin, purpose, code, world, lang, listener)
+                    : ui.askEval(command.botName(), origin, purpose, code, world, lang, listener);
             final boolean[] unanswered = {false};
             if (prompt == null) {
                 return "denied";
@@ -4594,13 +4909,19 @@ public final class AgentSession implements PluginEvents.Listener {
         private AgentHost.BarState barState() {
             String name = activeBot != null ? activeBot.botName() + (title.isEmpty() ? "" : " · " + title) : "Agent";
             boolean forgettable = activeBot != null && permissions != null && permissions.alwaysAllowed.contains(activeBot.botUserId);
-            return new AgentHost.BarState(name, barMode, barActivity, barReason, refusedWhilePersonHasPage, codeLine, forgettable,
-                    offscreen && handOverId != null && browser != null && browser.appId() == null);
+            AgentStrings strings = strings();
+            // The headline: the step with "…" while it runs, the last step between commands, else "" (the dock: thinking).
+            String headline = !stepLine.isEmpty() ? (executing ? stepLine + "…" : stepLine) : lastStep;
+            // v2: the dock carries the hand-over (its message, Done and I can't); nothing floats over the page.
+            return new AgentHost.BarState(name, barMode, headline, barReason, refusedWhilePersonHasPage, codeGrantLine(codeLine, strings), forgettable,
+                    false, strings.language, handOverMessage != null ? handOverMessage : "", handOverDeclinable);
         }
 
         /** Up while a command acts on the page, except while the person has it (Take over, a hand-over). */
         private void updateCover() {
-            boolean wanted = executing && takenOverSince < 0 && handOverId == null && browser != null;
+            // A Take over during the command keeps it up until the command returns (it stops before acting:
+            // docs/relay-browser-v2.md, review 1), so the person's touches never race it.
+            boolean wanted = executing && ((takenOverSince < 0 && handOverId == null) || (takenOverDuringRun && handOverId == null)) && browser != null;
             refreshDriving();
             if (wanted == coverUp) {
                 return;
@@ -4614,6 +4935,9 @@ public final class AgentSession implements PluginEvents.Listener {
             boolean driving = executing && takenOverSince < 0 && handOverId == null && browser != null;
             drivingPage = driving ? browser : null;
             personControl = takenOverSince >= 0 || handOverId != null;
+            handOverIdNow = handOverId;
+            handOverLine = handOverMessage != null ? handOverMessage : "";
+            lastStepNow = lastStep;
             ownedPage = offscreen && browser != null && browser.appId() == null && !personControl ? browser : null;
             drivingBot = (driving || ownedPage != null) && activeBot != null ? activeBot.botName() : null;
         }
@@ -4645,6 +4969,16 @@ public final class AgentSession implements PluginEvents.Listener {
             public void giveBack() {
                 giveBackPage();
             }
+
+            @Override
+            public void cantDo() {
+                declineHandOver();
+            }
+
+            @Override
+            public boolean pauseByTouch() {
+                return Task.this.pauseByTouch();
+            }
         };
 
         /** The bot handed the page over, or the person took it. A browser closed meanwhile ends it. */
@@ -4670,7 +5004,7 @@ public final class AgentSession implements PluginEvents.Listener {
             }
             String detail = handOverId != null
                     ? "the person is still doing what you handed the page over for; a message comes in this chat when they are done: wait for it"
-                    : "the person took the page over; a message comes in this chat when they give it back: wait for it (or ask them in the chat to tap Give back)";
+                    : "the person took the page over; a message comes in this chat when they give it back: wait for it (or ask them in the chat to tap Resume, «Продолжить», under the page)";
             AgentResult result = decorate(command, AgentResult.failure("person_in_control", detail));
             result.extra.addProperty("handover_id", wait.id);
             result.extra.addProperty("handover_kind", wait.kind);
@@ -4697,7 +5031,9 @@ public final class AgentSession implements PluginEvents.Listener {
                     }
                     List<AgentCommand> waiting = new ArrayList<AgentCommand>(queue);
                     queue.clear();
-                    for (AgentCommand c : waiting) refuseWhilePersonHasPage(c);
+                    for (AgentCommand c : waiting) {
+                        if (pausedByTouch) holdWhilePaused(c); else refuseWhilePersonHasPage(c);
+                    }
                     barMode = "person_has_page";
                     updateBar();
                     startPersonTimer();
@@ -4721,10 +5057,13 @@ public final class AgentSession implements PluginEvents.Listener {
                         return false;
                     }
                     int seconds = (int) Math.round((clock.elapsedMs() - takenOverSince) / 1000.0);
+                    List<AgentCommand> waited = takeAllHeld();
                     endPersonControl("done");
                     giveBackNote = "The person took the page for " + seconds + "s and gave it back; the page may have changed.";
                     giveBackSeconds = seconds;
                     barMode = "driving";
+                    // Commands that waited while a touch paused the agent run now, before any that come later.
+                    for (int i = waited.size() - 1; i >= 0; i--) queue.addFirst(waited.get(i));
                     updateBar();
                     updateCover();
                     updatePresence();
@@ -4785,6 +5124,30 @@ public final class AgentSession implements PluginEvents.Listener {
             });
         }
 
+        /**
+         * Session thread: the hand-over's spotlight (orange ring and dim) leaves the page when the hand-over ends
+         * (docs/relay-browser-v2.md, 1.4), on the task's runner (the page's script is called off the session thread).
+         */
+        private void clearSpotlight() {
+            final AgentHost.BrowserPage page = browser;
+            if (page == null) return;
+            try {
+                runner().execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            PageRuntime r = page.isAlive() ? page.runtime() : null;
+                            if (r != null && !r.isFrozen()) new AgentPage(r, clock).clearSpotlight();
+                        } catch (RuntimeException ignore) {
+                            // the page went meanwhile
+                        }
+                    }
+                });
+            } catch (RuntimeException ignore) {
+                // shut down
+            }
+        }
+
         /** Ends the person's time with the page and every hand-over a bot waits on. */
         private void endPersonControl(String state) {
             if (offscreen && browser != null && browser.appId() == null && (handOverId != null || takenOverSince >= 0)) {
@@ -4799,6 +5162,7 @@ public final class AgentSession implements PluginEvents.Listener {
                 requestCard = null;
                 ui.requestCard(browser, null, requestActions);
             }
+            if (handOverId != null) clearSpotlight();
             handOverId = null;
             handOverBot = null;
             handOverMessage = null;
@@ -4807,6 +5171,14 @@ public final class AgentSession implements PluginEvents.Listener {
             takenOverSince = -1;
             takeOverId = null;
             refusedWhilePersonHasPage = 0;
+            pausedByTouch = false;
+            if (!"done".equals(state) && !held.isEmpty()) {
+                for (AgentCommand c : takeAllHeld()) {
+                    deliver(decorate(c, "stopped".equals(state)
+                            ? AgentResult.failure("stopped", "the person stopped you while your command waited")
+                            : AgentResult.failure("no_browser", "the person closed the page while your command waited")), c);
+                }
+            }
             if (personTimer != null) {
                 personTimer.cancel(false);
                 personTimer = null;
@@ -5078,6 +5450,8 @@ public final class AgentSession implements PluginEvents.Listener {
         /** Session thread: the task's own Stop (from {@link #stopTask} or Stop all). */
         void stopHere(String why) {
             if (running != null) stopRequested = true;
+            // Stopped: no longer live (the start page, close ≠ stop, the touch pause).
+            lastCommandEndAt = -1;
             if (evalPrompt != null && evalTask == this) evalPrompt.answer(AgentHost.EvalAnswer.DENY);
             List<AgentCommand> waiting = new ArrayList<AgentCommand>(queue);
             queue.clear();
@@ -5147,6 +5521,7 @@ public final class AgentSession implements PluginEvents.Listener {
                     takenOverSince >= 0, forgettable, browser);
             p.key = key;
             p.title = title;
+            p.lang = language();
             return p;
         }
 
@@ -5178,6 +5553,10 @@ public final class AgentSession implements PluginEvents.Listener {
             o.addProperty("reserved", reserved);
             o.addProperty("channel", channelId);
             o.addProperty("bar", barShown ? barState().text() : "");
+            o.addProperty("pausedByTouch", pausedByTouch);
+            o.addProperty("held", held.size());
+            o.addProperty("language", language().code);
+            o.addProperty("languageLatched", language != null ? language.code : "");
             o.addProperty("requestCard", requestCard != null ? requestCard.text() : "");
             o.addProperty("keepAwake", awake.state(awakeAccount, key).name());
             o.addProperty("cloudFenced", cloudFenced);

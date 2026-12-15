@@ -296,8 +296,16 @@ final class RelayWrite {
         try {
             // Relay Agent Browser: a post to a bot's DM carries what the person looked at (props.relay_context) when it
             // changed there, counted as told once the post went out; it is also a new request (personSentRequest).
+            boolean toBot = isDmWithBot(channelId);
+            // Agent progress options (experimental, docs/relay-agent-progress.md "0.25.4"): once the person changed them
+            // in Settings, every post to a bot carries them; the plugin keeps the newest change ("at") per person.
+            JsonObject progressPrefs = toBot ? org.telegram.relay.agent.RelayAgentProgressPrefs.propsValue() : null;
+            if (progressPrefs != null) {
+                props = props != null ? props.deepCopy() : new JsonObject();
+                props.add(org.telegram.relay.agent.RelayAgentProgressPrefs.PROPS_KEY, progressPrefs);
+            }
             Post post = org.telegram.relay.agent.RelayAgentCoordinator.sendPost(account.account, channelId, rootId, channelType(channelId),
-                    isDmWithBot(channelId), props, withProps -> {
+                    toBot, props, withProps -> {
                         draft.props = withProps;
                         return account.client.createPost(draft);
                     });
