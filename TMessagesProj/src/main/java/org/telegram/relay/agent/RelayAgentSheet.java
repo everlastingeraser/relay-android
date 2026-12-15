@@ -2,8 +2,6 @@ package org.telegram.relay.agent;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.view.View;
 import android.text.TextUtils;
 
@@ -176,7 +174,11 @@ public final class RelayAgentSheet {
     /** Whether the agent sits in Telegram's minimized bar (the debug remote's state, ui_screen). */
     static boolean isMinimized() {
         BottomSheetTabs tabs = tabsBar();
-        return minimizedTab != null && tabs != null && tabs.getTabs().contains(minimizedTab);
+        if (tabs == null) return false;
+        for (BottomSheetTabs.WebTabData t : tabs.getTabs()) {
+            if (t.relayRestore != null) return true;
+        }
+        return false;
     }
 
     /**
@@ -205,15 +207,13 @@ public final class RelayAgentSheet {
                     open(account, null);
                 }
             };
-            // The tabs overview shows a picture of the sheet, as it does a mini app's.
+            // The tabs overview shows a picture of the sheet, as it does a mini app's (Telegram's hardware render).
             try {
                 View view = sheetLayout != null ? sheetLayout.getView() : chat.getFragmentView();
-                if (view != null && view.getWidth() > 0 && view.getHeight() > 0) {
-                    Bitmap picture = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.RGB_565);
-                    view.draw(new Canvas(picture));
-                    tab.previewBitmap = picture;
+                if (view != null && view.getWidth() > 0 && view.getHeight() > 0 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                     tab.viewWidth = view.getWidth();
                     tab.viewHeight = view.getHeight();
+                    org.telegram.ui.ActionBar.BottomSheetTabsOverlay.renderHardwareViewToBitmap(view, 0, picture -> tab.previewBitmap = picture);
                 }
             } catch (Throwable ignore) {
             }

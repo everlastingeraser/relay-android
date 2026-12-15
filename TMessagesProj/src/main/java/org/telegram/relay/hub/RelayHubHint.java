@@ -14,33 +14,26 @@ import androidx.annotation.NonNull;
 
 import org.telegram.messenger.R;
 import org.telegram.messenger.LocaleController;
-import org.telegram.messenger.ImageReceiver;
-import org.telegram.messenger.MessagesController;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Components.AvatarDrawable;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The chat list's Hub hint (docs relay-nav-activity-hub.md §5.1): up to three stacked bot avatars left of the title
- * (the bots of the visible Hub widgets, newest change first) and a dot when a widget changed since the Hub was last
- * opened (the person's {@code rev} &gt; the seen one). A tap opens the panel. Hidden without widgets or without the
- * server's {@code hub} feature; the title moves right by the hint's width while it shows.
+ * The chat list's Hub hint (docs relay-nav-activity-hub.md §5.1): the title itself opens the Hub panel, and a dot after
+ * it says a widget changed since the Hub was last opened (the person's {@code rev} &gt; the seen one). rc-2, the owner:
+ * no bot avatars left of the title («useless there»); the title stays where Telegram puts it (no gap) and this view lies
+ * over its text (and the needs-you label under it). Hidden without widgets or without the server's {@code hub} feature.
  */
 @SuppressLint("ViewConstructor")
 public class RelayHubHint extends View implements RelayHub.Listener {
-    private static final int AVATAR_DP = 22;
-    private static final int STEP_DP = 14;
+    /** The room after the title's text for the unseen dot. */
+    private static final int DOT_ROOM_DP = 14;
 
     private final BaseFragment fragment;
     private final ActionBar actionBar;
-    private final List<ImageReceiver> avatars = new ArrayList<>();
-    private final List<AvatarDrawable> drawables = new ArrayList<>();
-    private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int count;
     private boolean unseen;
@@ -55,12 +48,6 @@ public class RelayHubHint extends View implements RelayHub.Listener {
         super(context);
         this.fragment = fragment;
         this.actionBar = actionBar;
-        for (int i = 0; i < 3; i++) {
-            ImageReceiver r = new ImageReceiver(this);
-            r.setRoundRadius(dp(AVATAR_DP / 2f));
-            avatars.add(r);
-            drawables.add(new AvatarDrawable());
-        }
         setOnClickListener(v -> RelayHub.show(fragment, "hint"));
         setVisibility(GONE);
         labelPaint.setTextSize(dp(13));
@@ -74,7 +61,7 @@ public class RelayHubHint extends View implements RelayHub.Listener {
     /** Adds the hint to the chat list's action bar (Relay, the main chat list only). */
     public static RelayHubHint install(BaseFragment fragment, ActionBar actionBar) {
         RelayHubHint hint = new RelayHubHint(actionBar.getContext(), fragment, actionBar);
-        actionBar.addView(hint, new FrameLayout.LayoutParams(dp(AVATAR_DP + STEP_DP * 2 + 14), ActionBar.getCurrentActionBarHeight(), Gravity.LEFT | Gravity.BOTTOM));
+        actionBar.addView(hint, new FrameLayout.LayoutParams(dp(48), ActionBar.getCurrentActionBarHeight(), Gravity.LEFT | Gravity.BOTTOM));
         hint.update();
         return hint;
     }
@@ -91,7 +78,6 @@ public class RelayHubHint extends View implements RelayHub.Listener {
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         RelayHub.addListener(this);
-        for (ImageReceiver r : avatars) r.onAttachedToWindow();
         update();
     }
 
@@ -99,7 +85,6 @@ public class RelayHubHint extends View implements RelayHub.Listener {
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         RelayHub.removeListener(this);
-        for (ImageReceiver r : avatars) r.onDetachedFromWindow();
     }
 
     @Override
@@ -114,18 +99,6 @@ public class RelayHubHint extends View implements RelayHub.Listener {
         shownBots = bots;
         count = Math.min(3, bots.size());
         unseen = show && RelayHub.hasUnseen(account);
-        for (int i = 0; i < count; i++) {
-            long tl = RelayHub.botTlId(account, bots.get(i));
-            TLRPC.User user = tl != 0 ? MessagesController.getInstance(account).getUser(tl) : null;
-            AvatarDrawable d = drawables.get(i);
-            if (user != null) {
-                d.setInfo(account, user);
-                avatars.get(i).setForUserOrChat(user, d);
-            } else {
-                d.setInfo(tl, LocaleController.getString(R.string.RelayHubBotPlaceholder), "");
-                avatars.get(i).setImageBitmap(d);
-            }
-        }
         String l = show ? RelayHub.hintLabel(account) : null;
         label = l != null && !l.isEmpty() ? android.text.TextUtils.ellipsize(l, labelPaint, dp(LABEL_MAX_DP), android.text.TextUtils.TruncateAt.END).toString() : null;
         boolean visible = show && count > 0;
@@ -136,15 +109,7 @@ public class RelayHubHint extends View implements RelayHub.Listener {
             if (label != null) actionBar.setSubtitleColor(Theme.getColor(Theme.key_featuredStickers_addButton));
             actionBar.setSubtitle(label);
         }
-        android.view.ViewGroup.LayoutParams lp = getLayoutParams();
-        if (lp != null) {
-            // The touch area: the avatars, and the label under the title (a tap on it opens the Hub too).
-            int w = dp(AVATAR_DP + STEP_DP * 2 + 14) + (label != null ? Math.round(labelPaint.measureText(label)) + dp(8) : 0);
-            if (lp.width != w) {
-                lp.width = w;
-                setLayoutParams(lp);
-            }
-        }
+        resize();
         setVisibility(visible ? VISIBLE : GONE);
         setContentDescription(visible ? LocaleController.getString(R.string.RelayHubTitle) + ", " + LocaleController.formatPluralString("RelayHubBots", count)
                 + (unseen ? ", " + LocaleController.getString(R.string.RelayHubNewA11y) : "") + (label != null ? ", " + label : "") : null);
@@ -153,19 +118,26 @@ public class RelayHubHint extends View implements RelayHub.Listener {
         placeTitle();
     }
 
-    private int width() {
-        if (count <= 0) return 0;
-        return dp(AVATAR_DP + STEP_DP * (count - 1) + 10);
+    /** The touch area: the title's text with the dot's room, and the label under it (a tap on either opens the Hub). */
+    private void resize() {
+        android.view.ViewGroup.LayoutParams lp = getLayoutParams();
+        View title = actionBar.getTitleTextView();
+        if (lp == null || title == null) return;
+        int textWidth = title instanceof org.telegram.ui.ActionBar.SimpleTextView ? ((org.telegram.ui.ActionBar.SimpleTextView) title).getTextWidth() : title.getWidth();
+        int w = Math.max(dp(48), Math.max(textWidth + dp(DOT_ROOM_DP), label != null ? Math.round(labelPaint.measureText(label)) + dp(8) : 0));
+        if (lp.width != w) {
+            lp.width = w;
+            setLayoutParams(lp);
+        }
     }
 
-    /** The hint sits where the title starts; the title moves right by the hint's width. */
+    /** Over the title's text: the title stays where it is (no avatars move it any more). */
     private void placeTitle() {
         View title = actionBar.getTitleTextView();
         if (title == null) return;
-        int w = getVisibility() == VISIBLE ? width() : 0;
-        title.setTranslationX(w);
+        title.setTranslationX(0);
         View sub = actionBar.getSubtitleTextView();
-        if (sub != null) sub.setTranslationX(w);
+        if (sub != null) sub.setTranslationX(0);
         setTranslationX(title.getLeft());
     }
 
@@ -173,25 +145,18 @@ public class RelayHubHint extends View implements RelayHub.Listener {
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
         placeTitle();
+        resize();
     }
 
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
-        int s = dp(AVATAR_DP);
-        float cy = getHeight() / 2f;
-        ring.setColor(Theme.getColor(Theme.key_actionBarDefault));
-        for (int i = count - 1; i >= 0; i--) {
-            float x = dp(STEP_DP) * i;
-            canvas.drawCircle(x + s / 2f, cy, s / 2f + dp(1.5f), ring);
-            ImageReceiver r = avatars.get(i);
-            r.setImageCoords(x, cy - s / 2f, s, s);
-            r.draw(canvas);
-        }
-        if (unseen && count > 0) {
-            dot.setColor(Theme.getColor(Theme.key_chats_unreadCounter));
-            float x = dp(STEP_DP) * (count - 1) + s;
-            canvas.drawCircle(x - dp(2), cy - s / 2f + dp(3), dp(4), ring);
-            canvas.drawCircle(x - dp(2), cy - s / 2f + dp(3), dp(3), dot);
-        }
+        View title = actionBar.getTitleTextView();
+        if (!unseen || count <= 0 || !(title instanceof org.telegram.ui.ActionBar.SimpleTextView)) return;
+        org.telegram.ui.ActionBar.SimpleTextView t = (org.telegram.ui.ActionBar.SimpleTextView) title;
+        // After the title's text, on its middle line, in the unread counter's colour.
+        float x = t.getTextStartX() + t.getTextWidth() + dp(8);
+        float cy = (title.getTop() + title.getHeight() / 2f) - getTop();
+        dot.setColor(Theme.getColor(Theme.key_chats_unreadCounter));
+        canvas.drawCircle(x, cy, dp(4), dot);
     }
 }

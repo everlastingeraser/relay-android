@@ -185,6 +185,12 @@ public final class RelayLinks {
         if (openGo(url)) {
             return true;
         }
+        if (url.regionMatches(true, 0, SCHEME + "://home", 0, SCHEME.length() + 7)) {
+            // relay://home/add?bot=&slug= in a message's text: in-app, as the inline button (no "Open this link?").
+            org.telegram.ui.ActionBar.BaseFragment last = org.telegram.ui.LaunchActivity.getSafeLastFragment();
+            if (last != null) org.telegram.relay.home.RelayHomeUi.handleLink(last, url);
+            return true;
+        }
         final Link link = parse(url);
         if (link == null) {
             return false;

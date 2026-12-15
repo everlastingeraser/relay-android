@@ -1195,7 +1195,11 @@ public abstract class BaseFragment {
             @Override
             public void onBackPressed() {
                 if (params != null && params.relayOnRootBack != null && actionBarLayout[0] != null && actionBarLayout[0].getFragmentStack().size() <= 1) {
-                    params.relayOnRootBack.run();
+                    // The root fragment closes its own panels first (emoji, search, menus); then the sheet minimizes.
+                    BaseFragment root = actionBarLayout[0].getFragmentStack().isEmpty() ? null : actionBarLayout[0].getFragmentStack().get(0);
+                    if (root == null || root.onBackPressed(true)) {
+                        params.relayOnRootBack.run();
+                    }
                 } else if (actionBarLayout[0] == null || actionBarLayout[0].getFragmentStack().size() <= 1) {
                     super.onBackPressed();
                 } else {

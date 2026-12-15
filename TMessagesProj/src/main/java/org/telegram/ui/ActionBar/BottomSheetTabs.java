@@ -108,7 +108,7 @@ public class BottomSheetTabs extends FrameLayout {
         }
         if (tab.relayRestore != null) {
             // Relay agent control: the agent's chat sheet, minimized like a mini app; it comes back on the same topic.
-            removeTab(tab, false);
+            // The tab leaves the bar once the sheet is up again (RelayAgentSheet.show), so a failed open keeps it.
             tab.relayRestore.run();
             return;
         }
