@@ -361,7 +361,29 @@ public final class RelayAppsLauncher {
     /** "updated 4m ago" (the app row's subtitle, iOS's wording: {@link AppSummary#age}; "updated just now"). */
     static String updated(long atMs) {
         String age = AppSummary.age(atMs, System.currentTimeMillis());
-        return "now".equals(age) ? "updated just now" : "updated " + age + " ago";
+        if ("now".equals(age)) return LocaleController.getString(R.string.RelayAppsUpdatedJustNow);
+        return LocaleController.formatString(R.string.RelayAppsUpdatedAgo, localizedAge(age));
+    }
+
+    /** {@link AppSummary#age}'s "4m" / "3h" / "8d" in the app's language ("4 мин"); anything else as it is. */
+    static String localizedAge(String age) {
+        if (age == null || age.length() < 2) return age;
+        int n;
+        try {
+            n = Integer.parseInt(age.substring(0, age.length() - 1));
+        } catch (NumberFormatException e) {
+            return age;
+        }
+        switch (age.charAt(age.length() - 1)) {
+            case 'm':
+                return LocaleController.formatString(R.string.RelayAppsAgeMinutes, n);
+            case 'h':
+                return LocaleController.formatString(R.string.RelayAppsAgeHours, n);
+            case 'd':
+                return LocaleController.formatString(R.string.RelayAppsAgeDays, n);
+            default:
+                return age;
+        }
     }
 
     /** "Widget · App", or the name once when both are the same ("Focus Timer", not "Focus Timer · Focus Timer"). */

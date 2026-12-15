@@ -358,8 +358,17 @@ public final class RelevanceCompose {
         public final boolean pinned;
         /** {@code top}, {@code bottom} or null: the tie-break among equal priorities. */
         public final String position;
+        /**
+         * New to the person: the bot created it or changed its content since they last saw it (SPEC.md §4 "Hub
+         * composition: new cards"): placed right after the pins whatever its rank, even past the budget.
+         */
+        public final boolean fresh;
 
         public HubItem(String id, String bot, String slug, List<String> sizes, String size, String personSize, boolean pinned, String position) {
+            this(id, bot, slug, sizes, size, personSize, pinned, position, false);
+        }
+
+        public HubItem(String id, String bot, String slug, List<String> sizes, String size, String personSize, boolean pinned, String position, boolean fresh) {
             this.id = id;
             this.bot = bot;
             this.slug = slug;
@@ -368,6 +377,7 @@ public final class RelevanceCompose {
             this.personSize = personSize;
             this.pinned = pinned;
             this.position = position;
+            this.fresh = fresh;
         }
 
         public static HubItem of(String id, String bot, List<String> sizes, String size) {
@@ -375,7 +385,11 @@ public final class RelevanceCompose {
         }
 
         public HubItem pinned(boolean p) {
-            return new HubItem(id, bot, slug, sizes, size, personSize, p, position);
+            return new HubItem(id, bot, slug, sizes, size, personSize, p, position, fresh);
+        }
+
+        public HubItem fresh(boolean f) {
+            return new HubItem(id, bot, slug, sizes, size, personSize, pinned, position, f);
         }
     }
 
@@ -532,6 +546,8 @@ public final class RelevanceCompose {
         Collections.sort(cands, new Comparator<Cand>() {
             @Override
             public int compare(Cand a, Cand b) {
+                // New cards first, whatever their rank (SPEC.md §4 "Hub composition: new cards").
+                if (a.it.fresh != b.it.fresh) return a.it.fresh ? -1 : 1;
                 int c = Integer.compare(b.rank, a.rank);
                 if (c != 0) return c;
                 c = Integer.compare(pos(a.it.position), pos(b.it.position));
@@ -567,6 +583,7 @@ public final class RelevanceCompose {
                 }
             }
             boolean entered = !o.previous.contains(c.it.id);
+            if (fit == null && c.it.fresh) fit = options.get(options.size() - 1); // a new card shows past the budget
             if (fit != null) {
                 tiles.add(new HubTile(c.it.id, c.it.bot, fit, "smart", c.v.priority, c.v.reason, entered));
                 used += units(fit);

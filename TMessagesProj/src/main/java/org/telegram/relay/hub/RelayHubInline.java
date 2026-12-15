@@ -177,7 +177,19 @@ public class RelayHubInline extends ViewGroup implements RelayHub.Listener {
 
     @Override
     public void hubChanged(int account) {
-        if (account == this.account) rebuild();
+        if (account != this.account) return;
+        rebuild();
+        // A card that joined, or one on screen that the bot just changed, is seen after its second on screen.
+        RelayHub hub = RelayHub.of(account);
+        if (revealedNow && hub != null) {
+            for (Card c : cards) {
+                if (c.widget != null && hub.store.layout().isFresh(c.widget)) {
+                    removeCallbacks(markSeen);
+                    postDelayed(markSeen, 1000);
+                    break;
+                }
+            }
+        }
     }
 
     /** The visible widgets, in the Hub's order: the composition's tiles (relevance), else the person's layout. */
@@ -218,10 +230,9 @@ public class RelayHubInline extends ViewGroup implements RelayHub.Listener {
         android.text.SpannableStringBuilder t = new android.text.SpannableStringBuilder();
         int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText);
         if (moreCount > 0) span(t, LocaleController.formatString(R.string.RelayHubMore, moreCount), accent);
-        if (hiddenCount > 0) span(t, LocaleController.formatString(R.string.RelayHubHiddenForNow, hiddenCount), accent);
+        if (hiddenCount > 0) span(t, LocaleController.formatPluralString("RelayHubHiddenForNow", hiddenCount), accent);
         if (!mutedBots.isEmpty()) {
-            span(t, mutedBots.size() == 1 ? LocaleController.getString(R.string.RelayHubOneBotMuted)
-                    : LocaleController.formatString(R.string.RelayHubBotsMuted, mutedBots.size()), 0);
+            span(t, LocaleController.formatPluralString("RelayHubBotsMuted", mutedBots.size()), 0);
             span(t, LocaleController.getString(R.string.RelayHubUnmute), accent);
         }
         footer.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
@@ -270,9 +281,9 @@ public class RelayHubInline extends ViewGroup implements RelayHub.Listener {
         ItemOptions o = ItemOptions.makeOptions(host, footer);
         o.setLongPressSelectionEnabled(false);
         if (moreCount > 0) o.add(R.drawable.relay_hub_stack, LocaleController.formatString(R.string.RelayHubMore, moreCount), this::expand);
-        if (hiddenCount > 0) o.add(R.drawable.msg_mute_period, LocaleController.formatString(R.string.RelayHubHiddenForNow, hiddenCount), () -> RelayHub.openPanel(host, "inline-hidden"));
+        if (hiddenCount > 0) o.add(R.drawable.msg_mute_period, LocaleController.formatPluralString("RelayHubHiddenForNow", hiddenCount), () -> RelayHub.openPanel(host, "inline-hidden"));
         for (final String bot : new ArrayList<>(mutedBots)) {
-            o.add(R.drawable.msg_unmute, LocaleController.getString(R.string.RelayHubUnmute) + " " + RelayHubPanel.botDisplayName(account, bot), () -> {
+            o.add(R.drawable.msg_unmute, LocaleController.formatString(R.string.RelayHubUnmuteBot, RelayHubPanel.botDisplayName(account, bot)), () -> {
                 RelayConfig.log("RelayHub", "unmute " + bot);
                 hub.onLane(() -> {
                     hub.store.mute(bot, false);
@@ -313,6 +324,9 @@ public class RelayHubInline extends ViewGroup implements RelayHub.Listener {
         revealedNow = true;
         RelayHub hub = RelayHub.of(account);
         if (hub == null || cards.isEmpty()) return;
+        // New cards (SPEC.md §4 "Hub composition: new cards") count as seen after about a second on screen.
+        removeCallbacks(markSeen);
+        postDelayed(markSeen, 1000);
         if (hub.store.rev() > hub.store.seenRev()) {
             hub.store.markSeen();
             RelayHub.notifyChanged(account);
@@ -321,8 +335,19 @@ public class RelayHubInline extends ViewGroup implements RelayHub.Listener {
         hub.live.revealed("inline");
     }
 
+    private final Runnable markSeen = this::markShownSeen;
+
+    private void markShownSeen() {
+        RelayHub hub = RelayHub.of(account);
+        if (!revealedNow || hub == null || !isShown()) return;
+        List<HubWidget> shown = new ArrayList<>();
+        for (Card c : cards) if (c.widget != null) shown.add(c.widget);
+        if (hub.store.layout().markSeen(shown)) RelayHub.notifyChanged(account);
+    }
+
     /** The band is scrolled away: the spans are free again (a live value that changes one takes effect at the next reveal). */
     public void concealed() {
+        removeCallbacks(markSeen);
         if (!revealedNow && frozenSpans.isEmpty()) return;
         revealedNow = false;
         boolean had = !frozenSpans.isEmpty();
@@ -503,6 +528,8 @@ public class RelayHubInline extends ViewGroup implements RelayHub.Listener {
 
         Card(Context c) {
             super(c);
+            // Telegram's list press feedback (QA 2026-12-14, iOS H9: the cards did not react to a touch).
+            setForeground(Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_listSelector), RelayHubCardPainter.RADIUS_DP, RelayHubCardPainter.RADIUS_DP));
             setOnClickListener(v -> tapped());
             setOnLongClickListener(v -> {
                 longPressed = true; // the rest of this gesture is not a drag of the list
@@ -581,7 +608,7 @@ public class RelayHubInline extends ViewGroup implements RelayHub.Listener {
         HubComposer.Plan plan = smart ? hub.plan() : null;
         if (plan != null) for (HubComposer.Entry e : plan.tiles) if (e.widget.id.equals(w.id)) entry = e;
         // The card names no bot (owner 2026-12-07): its menu does.
-        String name = title + "\nfrom " + w.botName();
+        String name = title + "\n" + LocaleController.formatString(R.string.RelayHubFrom, w.botName());
         if (entry != null && entry.reason != null && !entry.reason.isEmpty()) {
             name += "\n" + LocaleController.formatString(R.string.RelayHubShownBecause, entry.reason);
         }

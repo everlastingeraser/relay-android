@@ -136,7 +136,7 @@ public class RelayHubPanel extends FrameLayout implements RelayHub.Listener {
         smartToggle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         smartToggle.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
         smartToggle.setPadding(dp(20), dp(8), dp(72), dp(8));
-        smartToggle.setText("Smart Hub");
+        smartToggle.setText(LocaleController.getString(R.string.RelayHubSmart));
         smartToggle.setOnClickListener(v -> toggleSmart());
         smartRow = new FrameLayout(context);
         smartRow.setVisibility(GONE);
@@ -544,8 +544,7 @@ public class RelayHubPanel extends FrameLayout implements RelayHub.Listener {
         empty.setVisibility(list.isEmpty() && hub.store.widgets().isEmpty() ? VISIBLE : GONE);
         List<String> muted = hub.store.mutedBots();
         if (!muted.isEmpty()) {
-            String lead = muted.size() == 1 ? LocaleController.getString(R.string.RelayHubOneBotMuted)
-                    : LocaleController.formatString(R.string.RelayHubBotsMuted, muted.size());
+            String lead = LocaleController.formatPluralString("RelayHubBotsMuted", muted.size());
             android.text.SpannableStringBuilder t = new android.text.SpannableStringBuilder(lead + " · ");
             int at = t.length();
             t.append(LocaleController.getString(R.string.RelayHubUnmute));
@@ -632,7 +631,7 @@ public class RelayHubPanel extends FrameLayout implements RelayHub.Listener {
         for (org.relaychat.agent.hub.HubComposer.Hidden h : current.hidden) if (live.containsKey(h.widget.id)) shownHidden.add(h);
         hiddenList.removeAllViews();
         if (!shownHidden.isEmpty() && current.smart) {
-            hiddenHeader.setText(LocaleController.formatString(R.string.RelayHubHiddenForNow, shownHidden.size()) + (hiddenExpanded ? " ⌄" : " ›"));
+            hiddenHeader.setText(LocaleController.formatPluralString("RelayHubHiddenForNow", shownHidden.size()) + (hiddenExpanded ? " ⌄" : " ›"));
             hiddenHeader.setVisibility(VISIBLE);
             if (hiddenExpanded) {
                 for (final org.relaychat.agent.hub.HubComposer.Hidden h : shownHidden) hiddenList.addView(hiddenRow(h));
@@ -641,7 +640,7 @@ public class RelayHubPanel extends FrameLayout implements RelayHub.Listener {
             hiddenHeader.setVisibility(GONE);
         }
         smartSwitch.setChecked(current.smart, smartRow.getVisibility() == VISIBLE);
-        smartToggle.setContentDescription("Smart Hub, " + (current.smart ? "On" : "Off"));
+        smartToggle.setContentDescription(LocaleController.getString(current.smart ? R.string.RelayHubSmartA11yOn : R.string.RelayHubSmartA11yOff));
         // The Smart Hub switch is in the tile menu now (owner 2026-12-07: not a row in the Hub).
         smartRow.setVisibility(GONE);
         return tiles;
@@ -668,7 +667,7 @@ public class RelayHubPanel extends FrameLayout implements RelayHub.Listener {
         long nowMs = ra != null ? ra.clock.wallMs() : System.currentTimeMillis();
         String back = org.relaychat.agent.relevance.RelevanceBack.label(hub.backAt(h.widget.id), nowMs, java.util.TimeZone.getDefault(),
                 android.text.format.DateFormat.is24HourFormat(getContext()), h.reason);
-        why.setText((h.reason != null ? h.reason : "Hidden for now") + (back != null ? " · " + back : ""));
+        why.setText((h.reason != null ? h.reason : LocaleController.getString(R.string.RelayHubHiddenFallback)) + (back != null ? " · " + back : ""));
         row.addView(why);
         row.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL));
         row.setOnClickListener(v -> hiddenMenu(v, h));
@@ -751,7 +750,7 @@ public class RelayHubPanel extends FrameLayout implements RelayHub.Listener {
             if (u != null) return u.username;
         } catch (Throwable ignore) {
         }
-        return "1 bot";
+        return LocaleController.getString(R.string.RelayHubOneBot);
     }
 
     private void unmuteAll() {

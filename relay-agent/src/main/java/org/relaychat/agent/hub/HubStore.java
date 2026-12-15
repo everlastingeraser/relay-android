@@ -261,6 +261,7 @@ public final class HubStore {
             }
             widgets.clear();
             widgets.putAll(fresh);
+            layout.noteList(next); // the first list is not news; later ones forget cards no longer there
             mutedBots.clear();
             readStrings(body.get("muted_bots"), mutedBots);
             readScenes(body.get("scenes"));

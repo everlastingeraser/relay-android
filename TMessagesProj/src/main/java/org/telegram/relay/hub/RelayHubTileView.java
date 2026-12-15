@@ -14,6 +14,8 @@ import androidx.annotation.NonNull;
 import org.relaychat.agent.hub.HubLayout;
 import org.relaychat.agent.hub.HubTemplate;
 import org.relaychat.agent.hub.HubWidget;
+import org.telegram.messenger.R;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.Theme;
 
@@ -93,7 +95,7 @@ public class RelayHubTileView extends View {
         this.model = HubTemplate.of(tile.widget);
         RelayHub hub = RelayHub.of(account);
         painter.bind(tile.widget, hub != null && tile.widget.live != null ? hub.store.liveState(tile.widget.id) : null);
-        setContentDescription(painter.description(tile.widget) + (tile.stale ? ", not updated recently" : ""));
+        setContentDescription(painter.description(tile.widget) + (tile.stale ? ", " + LocaleController.getString(R.string.RelayHubNotUpdated) : ""));
         setAlpha(tile.stale ? 0.55f : 1f);
         invalidate();
     }

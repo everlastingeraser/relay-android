@@ -66,6 +66,8 @@ import org.relaychat.agent.apps.WidgetKey;
 import org.relaychat.agent.apps.WidgetReports;
 import org.relaychat.agent.relevance.RelevanceAccount;
 import org.relaychat.agent.relevance.RelevanceCompose;
+import org.telegram.messenger.R;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -304,7 +306,7 @@ public final class RelayAppsDrawer extends FrameLayout implements RelayAppCard.O
         int text = dark ? 0xFFFFFFFF : 0xFF111216;
         int secondary = dark ? 0x80FFFFFF : 0x8A000000;
         title = new TextView(context);
-        title.setText("Apps");
+        title.setText(LocaleController.getString(R.string.RelayAppsTab));
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
         title.setTypeface(AndroidUtilities.bold());
         title.setTextColor(text);
@@ -377,7 +379,7 @@ public final class RelayAppsDrawer extends FrameLayout implements RelayAppCard.O
         column.addView(list, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
         sheet.addView(column, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         emptyLabel = new TextView(context);
-        emptyLabel.setText("No apps yet. Bots add their apps here.");
+        emptyLabel.setText(LocaleController.getString(R.string.RelayAppsDrawerEmpty));
         emptyLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         emptyLabel.setTextColor(secondary);
         emptyLabel.setGravity(Gravity.CENTER);
@@ -454,7 +456,7 @@ public final class RelayAppsDrawer extends FrameLayout implements RelayAppCard.O
             takeBackdrop();
             placeSheet(detents.closedY);
             sheet.setVisibility(VISIBLE);
-            if (Build.VERSION.SDK_INT >= 28) sheet.setAccessibilityPaneTitle("Apps");
+            if (Build.VERSION.SDK_INT >= 28) sheet.setAccessibilityPaneTitle(LocaleController.getString(R.string.RelayAppsTab));
             animateTo(detents.opening(), 0);
             opened = true;
             // TalkBack: the siblings are hidden now; focus goes to the sheet's header (it would be lost otherwise).
@@ -494,7 +496,7 @@ public final class RelayAppsDrawer extends FrameLayout implements RelayAppCard.O
 
     private AppsDrawerModel.Item item(GridItem it, LayoutState layout, boolean hiddenIcon, boolean relevanceHidden) {
         String key = RelevanceAccount.key(it);
-        if (it.type == GridItem.Type.BROWSER) return new AppsDrawerModel.Item(key, AppsDrawerModel.Kind.BROWSER, "Browser", null, hiddenIcon, relevanceHidden, it);
+        if (it.type == GridItem.Type.BROWSER) return new AppsDrawerModel.Item(key, AppsDrawerModel.Kind.BROWSER, LocaleController.getString(R.string.RelayAppsBrowser), null, hiddenIcon, relevanceHidden, it);
         AppSummary app = apps.sync.app(it.app);
         if (app == null) return null;
         if (it.type == GridItem.Type.WIDGET) {
@@ -506,16 +508,34 @@ public final class RelayAppsDrawer extends FrameLayout implements RelayAppCard.O
         return new AppsDrawerModel.Item(key, AppsDrawerModel.Kind.APP, app.name, null, hiddenIcon, relevanceHidden, it, !apps.sync.hasPage(it.app));
     }
 
+    /** The model's pull-up hint in the app's language: "Pull up for all N apps and M widgets". */
+    private static String pullUpHint(AppsDrawerModel m) {
+        return LocaleController.formatString(R.string.RelayAppsPullUpHint, LocaleController.formatPluralString("RelayAppsHintApps", m.appCount),
+                LocaleController.formatPluralString("RelayAppsHintWidgets", m.widgetCount));
+    }
+
+    /** An item's shown name: the Browser in the app's language (the shared model names it in English). */
+    static String displayName(AppsDrawerModel.Item i) {
+        return i.kind == AppsDrawerModel.Kind.BROWSER ? LocaleController.getString(R.string.RelayAppsBrowser) : i.name;
+    }
+
+    /** A badge key from the manager ("New", "Updated") as shown; other values as they are. */
+    static String badgeText(String key) {
+        if ("New".equalsIgnoreCase(key)) return LocaleController.getString(R.string.RelayAppsBadgeNew);
+        if ("Updated".equalsIgnoreCase(key)) return LocaleController.getString(R.string.RelayAppsBadgeUpdated);
+        return key;
+    }
+
     /** The search field shows at full (at least 17 visible icons, AppsDrawerModel.searchable). */
     private boolean searchEnabled;
 
     private void applyModel(AppsDrawerModel m) {
         model = m;
         searchEnabled = m.searchable;
-        hint.setText(m.hint != null ? m.hint : "");
-        if (m.query.isEmpty()) search.setHint(m.searchPlaceholder());
+        hint.setText(m.hint != null ? pullUpHint(m) : "");
+        if (m.query.isEmpty()) search.setHint(LocaleController.formatPluralString("RelayAppsSearch", m.appCount));
         adapter.build(m);
-        emptyLabel.setText(m.query.isEmpty() ? "No apps yet. Bots add their apps here." : "Nothing found");
+        emptyLabel.setText(LocaleController.getString(m.query.isEmpty() ? R.string.RelayAppsDrawerEmpty : R.string.RelayAppsNothingFound));
         emptyLabel.setVisibility(m.empty ? VISIBLE : GONE);
         loadPictures();
     }
@@ -1426,6 +1446,12 @@ public final class RelayAppsDrawer extends FrameLayout implements RelayAppCard.O
         }
 
         @Override
+        public void onScrollStateChanged(int state) {
+            super.onScrollStateChanged(state);
+            if (state == SCROLL_STATE_IDLE) listSettled();
+        }
+
+        @Override
         protected float getBottomFadingEdgeStrength() {
             return 0f;
         }
@@ -1547,26 +1573,26 @@ public final class RelayAppsDrawer extends FrameLayout implements RelayAppCard.O
             rows.clear();
             if (m.query.isEmpty()) {
                 if (!m.suggested.isEmpty()) {
-                    rows.add(new Row(Row.SECTION, "Suggested", null));
+                    rows.add(new Row(Row.SECTION, LocaleController.getString(R.string.RelayAppsSuggested), null));
                     for (AppsDrawerModel.Item i : m.suggested) rows.add(new Row(Row.ICON, null, i));
                 }
                 List<Band>[] widgets = widgetBands(m);
                 addWidgets(rows, widgets[0]);
                 if (!m.allApps.isEmpty()) {
-                    rows.add(new Row(Row.SECTION, "All apps · " + m.appCount, null));
+                    rows.add(new Row(Row.SECTION, LocaleController.formatString(R.string.RelayAppsAllAppsCount, m.appCount), null));
                     for (AppsDrawerModel.Item i : m.allApps) rows.add(new Row(Row.ICON, null, i));
                 }
                 if (!widgets[1].isEmpty()) {
-                    rows.add(new Row(Row.SECTION, "More widgets", null));
+                    rows.add(new Row(Row.SECTION, LocaleController.getString(R.string.RelayAppsMoreWidgets), null));
                     addWidgets(rows, widgets[1]);
                 }
             } else {
                 if (!m.allApps.isEmpty()) {
-                    rows.add(new Row(Row.SECTION, "Apps · " + m.allApps.size(), null));
+                    rows.add(new Row(Row.SECTION, LocaleController.formatString(R.string.RelayAppsAppsCount, m.allApps.size()), null));
                     for (AppsDrawerModel.Item i : m.allApps) rows.add(new Row(Row.ICON, null, i));
                 }
                 if (!m.moreWidgets.isEmpty()) {
-                    rows.add(new Row(Row.SECTION, "Widgets · " + m.moreWidgets.size(), null));
+                    rows.add(new Row(Row.SECTION, LocaleController.formatString(R.string.RelayAppsWidgetsCount, m.moreWidgets.size()), null));
                     addWidgets(rows, bands(m.moreWidgets));
                 }
             }
@@ -1677,7 +1703,7 @@ public final class RelayAppsDrawer extends FrameLayout implements RelayAppCard.O
             }
             hidden = g.equals(morphHidden);
             nameLayout = null;
-            setContentDescription(i.name + (badge != null ? ", " + badge : ""));
+            setContentDescription(displayName(i) + (badge != null ? ", " + badgeText(badge) : ""));
             invalidate();
         }
 
@@ -1743,7 +1769,8 @@ public final class RelayAppsDrawer extends FrameLayout implements RelayAppCard.O
             if (nameLayout == null || nameWidth != avail) {
                 nameWidth = avail;
                 namePaint.setTextAlign(Paint.Align.LEFT);
-                nameLayout = android.text.StaticLayout.Builder.obtain(item.name, 0, item.name.length(), namePaint, avail)
+                String shown = displayName(item);
+                nameLayout = android.text.StaticLayout.Builder.obtain(shown, 0, shown.length(), namePaint, avail)
                         .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).setMaxLines(2)
                         .setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false).build();
             }
@@ -1753,7 +1780,7 @@ public final class RelayAppsDrawer extends FrameLayout implements RelayAppCard.O
             canvas.restore();
             if (badge != null && !badge.isEmpty() && !hidden) {
                 // One "New" style everywhere (23): the Apps tab's green caps NEW (blue for an update).
-                String text = badge.toUpperCase(java.util.Locale.ROOT);
+                String text = badgeText(badge).toUpperCase(java.util.Locale.ROOT);
                 float w = Math.max(dp(16), badgePaint.measureText(text) + dp(10));
                 r.set(ic.right - w + dp(8), ic.top - dp(6), ic.right + dp(8), ic.top + dp(10));
                 fill.setColor("New".equalsIgnoreCase(badge) ? 0xFF34C759 : 0xFF007AFF);
@@ -1863,7 +1890,7 @@ public final class RelayAppsDrawer extends FrameLayout implements RelayAppCard.O
             item = i;
             size = s != null ? s : AppManifest.Size.S;
             hidden = i.tag.equals(morphHidden);
-            setContentDescription(i.name + ", " + (i.app != null ? i.app : "") + " widget");
+            setContentDescription(LocaleController.formatString(R.string.RelayAppsWidgetA11y, i.name, i.app != null ? i.app : ""));
             Live now = live.get(i.key);
             if (liveIn != null && liveIn != now && liveIn.page != null && liveIn.page.webView().getParent() == this) toLiveHolder(liveIn);
             liveIn = null;
@@ -2255,7 +2282,7 @@ public final class RelayAppsDrawer extends FrameLayout implements RelayAppCard.O
         for (AppsDrawerModel.Item i : order) {
             if (liveCapable(i, layout)) capable.add(i.key);
         }
-        List<String> want = AppsDrawerModel.liveWidgets(order, capable, promotedLive);
+        List<String> want = AppsDrawerModel.liveWidgets(order, capable, promotedLive, onScreenWidgets());
         // Pages no longer picked go first (the cap holds while new ones are made).
         for (java.util.Iterator<Map.Entry<String, Live>> it = live.entrySet().iterator(); it.hasNext(); ) {
             Live l = it.next().getValue();
@@ -2377,6 +2404,29 @@ public final class RelayAppsDrawer extends FrameLayout implements RelayAppCard.O
         live.clear();
         liveHolder.removeAllViews();
         for (View v : tileViews()) if (v instanceof WidgetView) ((WidgetView) v).liveChanged();
+    }
+
+    /** The widget tiles the list shows now (any part on screen). */
+    private Set<String> onScreenWidgets() {
+        Set<String> out = new HashSet<>();
+        android.graphics.Rect r = new android.graphics.Rect();
+        for (View v : tileViews()) {
+            if (v instanceof WidgetView && ((WidgetView) v).item != null && v.isShown() && v.getGlobalVisibleRect(r)) out.add(((WidgetView) v).item.key);
+        }
+        return out;
+    }
+
+    /** The list came to rest: an interactive tile on screen that still shows its picture gets a page now. */
+    private void listSettled() {
+        LayoutState layout = apps.sync.layout();
+        for (String key : onScreenWidgets()) {
+            if (live.containsKey(key)) continue;
+            WidgetView v = widgetViewOf(key);
+            if (v != null && v.item != null && liveCapable(v.item, layout)) {
+                syncLive();
+                return;
+            }
+        }
     }
 
     private WidgetView widgetViewOf(String key) {
@@ -2645,7 +2695,8 @@ public final class RelayAppsDrawer extends FrameLayout implements RelayAppCard.O
     }
 
     private String detentText() {
-        return detent == AppsDrawerDetents.Detent.FULL ? "full height" : detent == AppsDrawerDetents.Detent.HALF ? "half height" : "closed";
+        return LocaleController.getString(detent == AppsDrawerDetents.Detent.FULL ? R.string.RelayAppsDrawerFullHeight
+                : detent == AppsDrawerDetents.Detent.HALF ? R.string.RelayAppsDrawerHalfHeight : R.string.RelayAppsDrawerClosed);
     }
 
     private void setupAccessibility() {
@@ -2654,10 +2705,10 @@ public final class RelayAppsDrawer extends FrameLayout implements RelayAppCard.O
             @Override
             public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(host, info);
-                info.setContentDescription("Apps");
+                info.setContentDescription(LocaleController.getString(R.string.RelayAppsTab));
                 if (Build.VERSION.SDK_INT >= 30) info.setStateDescription(detentText());
-                else info.setContentDescription("Apps, " + detentText());
-                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(closeActionId, "Close"));
+                else info.setContentDescription(LocaleController.getString(R.string.RelayAppsTab) + ", " + detentText());
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(closeActionId, LocaleController.getString(R.string.Close)));
                 if (detents != null && detent == AppsDrawerDetents.Detent.HALF && detents.has(AppsDrawerDetents.Detent.FULL)) {
                     info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
                 }

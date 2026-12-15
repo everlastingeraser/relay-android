@@ -12,6 +12,8 @@ import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
 
+import org.telegram.messenger.R;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MessagesController;
 import org.telegram.tgnet.TLRPC;
@@ -120,7 +122,7 @@ public class RelayHubHint extends View implements RelayHub.Listener {
                 d.setInfo(account, user);
                 avatars.get(i).setForUserOrChat(user, d);
             } else {
-                d.setInfo(tl, "Bot", "");
+                d.setInfo(tl, LocaleController.getString(R.string.RelayHubBotPlaceholder), "");
                 avatars.get(i).setImageBitmap(d);
             }
         }
@@ -144,7 +146,8 @@ public class RelayHubHint extends View implements RelayHub.Listener {
             }
         }
         setVisibility(visible ? VISIBLE : GONE);
-        setContentDescription(visible ? "Hub, " + count + (count == 1 ? " bot" : " bots") + (unseen ? ", new" : "") + (label != null ? ", " + label : "") : null);
+        setContentDescription(visible ? LocaleController.getString(R.string.RelayHubTitle) + ", " + LocaleController.formatPluralString("RelayHubBots", count)
+                + (unseen ? ", " + LocaleController.getString(R.string.RelayHubNewA11y) : "") + (label != null ? ", " + label : "") : null);
         requestLayout();
         invalidate();
         placeTitle();

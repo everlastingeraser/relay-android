@@ -213,7 +213,8 @@ public final class HubComposer {
             byTarget.put(t, w);
             String personSize = layout != null ? layout.sizeOverride(w.id) : null;
             if (personSize != null && !w.allowsSize(personSize)) personSize = null;
-            items.add(new RelevanceCompose.HubItem(t, w.bot, w.slug, w.sizes, w.size, personSize, in.pins.contains(t), null));
+            boolean fresh = layout != null && layout.smart() && layout.isFresh(w);
+            items.add(new RelevanceCompose.HubItem(t, w.bot, w.slug, w.sizes, w.size, personSize, in.pins.contains(t), null, fresh));
         }
         RelevanceCompose.HubOptions o = new RelevanceCompose.HubOptions();
         o.capacity = in.tablet ? RelevanceCompose.CAPACITY_TABLET : RelevanceCompose.CAPACITY_PHONE;

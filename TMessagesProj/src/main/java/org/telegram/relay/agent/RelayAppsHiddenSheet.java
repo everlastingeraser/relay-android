@@ -12,6 +12,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import org.telegram.messenger.R;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -88,7 +90,7 @@ final class RelayAppsHiddenSheet extends BottomSheet {
         column.addView(grabber, LayoutHelper.createLinear(36, 4, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 0));
 
         TextView title = new TextView(context);
-        title.setText("Hidden for Now");
+        title.setText(LocaleController.getString(R.string.RelayAppsHiddenForNow));
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
         title.setTypeface(AndroidUtilities.bold());
         title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
@@ -97,7 +99,7 @@ final class RelayAppsHiddenSheet extends BottomSheet {
 
         if (rows.isEmpty()) {
             TextView empty = new TextView(context);
-            empty.setText("Nothing is hidden right now.");
+            empty.setText(LocaleController.getString(R.string.RelayAppsNothingHidden));
             empty.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
             empty.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
             empty.setGravity(Gravity.CENTER);
@@ -107,7 +109,7 @@ final class RelayAppsHiddenSheet extends BottomSheet {
 
         final TextCheckCell suggestions = new TextCheckCell(context);
         suggestions.setBackground(Theme.getSelectorDrawable(false));
-        suggestions.setTextAndValueAndCheck("Suggestions on Top", "Rules may bring a few tiles to the front", suggestionsOnTop, true, false);
+        suggestions.setTextAndValueAndCheck(LocaleController.getString(R.string.RelayAppsSuggestionsOnTop), LocaleController.getString(R.string.RelayAppsSuggestionsOnTopInfo), suggestionsOnTop, true, false);
         suggestions.setTag("relay-hidden-suggestions");
         suggestions.setOnClickListener(v -> {
             boolean on = !suggestions.isChecked();
@@ -146,11 +148,12 @@ final class RelayAppsHiddenSheet extends BottomSheet {
         name.setEllipsize(TextUtils.TruncateAt.END);
         head.addView(name, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
         // Open: a compact trailing button (the row's tap opens too), so the actions below fit one line.
-        TextView open = action(context, "Open", () -> act(listener, row.key, Action.OPEN));
+        TextView open = action(context, "Open", LocaleController.getString(R.string.Open), () -> act(listener, row.key, Action.OPEN));
         head.addView(open, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 4, 0, -6, 0));
         text.addView(head);
         TextView detail = new TextView(context);
-        StringBuilder b = new StringBuilder(row.snoozed ? "You asked to be reminded later" : row.reason != null && !row.reason.isEmpty() ? row.reason : "Hidden by its rules");
+        StringBuilder b = new StringBuilder(row.snoozed ? LocaleController.getString(R.string.RelayAppsSnoozedReason) : row.reason != null && !row.reason.isEmpty() ? row.reason
+                : LocaleController.getString(R.string.RelayAppsHiddenByRules));
         if (row.back != null) b.append(" · ").append(row.back);
         if (row.bot != null && !row.bot.isEmpty()) b.append(" · ").append(row.bot);
         detail.setText(b);
@@ -161,9 +164,9 @@ final class RelayAppsHiddenSheet extends BottomSheet {
         text.addView(detail, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
 
         Wrap actions = new Wrap(context);
-        if (row.snoozed) actions.addView(action(context, "End Snooze", () -> act(listener, row.key, Action.END_SNOOZE)));
-        actions.addView(action(context, "Show Now", () -> act(listener, row.key, Action.SHOW_NOW)));
-        actions.addView(action(context, "Always Show", () -> act(listener, row.key, Action.ALWAYS_SHOW)));
+        if (row.snoozed) actions.addView(action(context, "End Snooze", LocaleController.getString(R.string.RelayHubEndSnooze), () -> act(listener, row.key, Action.END_SNOOZE)));
+        actions.addView(action(context, "Show Now", LocaleController.getString(R.string.RelayHubShowNow), () -> act(listener, row.key, Action.SHOW_NOW)));
+        actions.addView(action(context, "Always Show", LocaleController.getString(R.string.RelayHubAlwaysShow), () -> act(listener, row.key, Action.ALWAYS_SHOW)));
         // The actions wrap onto a second line on a narrow screen (never cut off).
         text.addView(actions, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, -6, 4, 0, 0));
 
@@ -179,10 +182,11 @@ final class RelayAppsHiddenSheet extends BottomSheet {
         listener.onAction(key, action);
     }
 
-    private static TextView action(Context context, String label, Runnable run) {
+    /** An action button: {@code key} (English) names it in its tag for the debug remote, {@code label} is shown. */
+    private static TextView action(Context context, String key, String label, Runnable run) {
         TextView t = new TextView(context);
         t.setText(label);
-        t.setTag("relay-hidden-action-" + label);
+        t.setTag("relay-hidden-action-" + key);
         t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         t.setTypeface(AndroidUtilities.bold());
         t.setTextColor(Theme.getColor(Theme.key_dialogTextBlue2));
