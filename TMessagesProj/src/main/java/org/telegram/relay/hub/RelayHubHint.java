@@ -166,7 +166,9 @@ public class RelayHubHint extends View implements RelayHub.Listener {
         int[] at = new int[2], self = new int[2];
         title.getLocationInWindow(at);
         getLocationInWindow(self);
-        float x = at[0] - self[0] + t.getTextStartX() + t.getTextWidth() + dp(8);
+        // The text's own width (getTextWidth() also counts a right drawable the title may keep hidden).
+        float textWidth = t.getLayout() != null && t.getLayout().getLineCount() > 0 ? t.getLayout().getLineWidth(0) : t.getTextWidth();
+        float x = at[0] - self[0] + t.getTextStartX() + textWidth + dp(7);
         float cy = at[1] - self[1] + title.getHeight() / 2f;
         dot.setColor(Theme.getColor(Theme.key_chats_unreadCounter));
         canvas.drawCircle(x, cy, dp(4), dot);
