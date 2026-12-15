@@ -164,10 +164,8 @@ public final class RelayAgentControlHost implements AgentHost.Control, AgentCont
 
     static String changedTitle(String lang, String bot, int count) {
         if ("ru".equals(lang)) {
-            if (count <= 1) return bot + " изменил";
-            int mod10 = count % 10, mod100 = count % 100;
-            String word = mod10 == 1 && mod100 != 11 ? "настройку" : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? "настройки" : "настроек";
-            return bot + " изменил " + count + " " + word;
+            // No gendered verb for a bot (rc-2 UX AGEN-008), as iOS: «Agent Browser» / «Agent Browser · изменено настроек: 2».
+            return count <= 1 ? bot : bot + " · изменено настроек: " + count;
         }
         return count <= 1 ? bot + " changed" : bot + " changed " + count + " settings";
     }
@@ -338,7 +336,7 @@ public final class RelayAgentControlHost implements AgentHost.Control, AgentCont
                         RelayAgentNavigation.push(ChatActivity.of(origin));
                     }
                 };
-                String title = "ru".equals(lang) ? command.botName() + " открыл" : command.botName() + " opened";
+                String title = "ru".equals(lang) ? command.botName() : command.botName() + " opened";
                 Bulletin b = BulletinFactory.global().createUsersBulletin(users, title, target, back);
                 if (b.getLayout() instanceof Bulletin.ButtonLayout) {
                     Bulletin.ButtonLayout layout = (Bulletin.ButtonLayout) b.getLayout();

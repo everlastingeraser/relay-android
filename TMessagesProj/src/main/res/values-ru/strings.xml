@@ -726,7 +726,7 @@
     <string name="RelayAgentContextRemove">Убрать</string>
     <string name="RelayAgentMinimize">Свернуть</string>
     <string name="RelayAgentTab">Агент</string>
-    <string name="RelayAgentAsk">Спросить: %1$s</string>
+    <string name="RelayAgentAsk">Спросить %1$s</string>
     <string name="RelayAgentPage">Агент</string>
     <string name="RelayAgentPageHeader">Кто отвечает с любого экрана</string>
     <string name="RelayAgentAutomatic">Автоматически</string>
