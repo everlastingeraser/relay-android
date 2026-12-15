@@ -230,10 +230,9 @@ public class RelayHubInline extends ViewGroup implements RelayHub.Listener {
         android.text.SpannableStringBuilder t = new android.text.SpannableStringBuilder();
         int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText);
         if (moreCount > 0) span(t, LocaleController.formatString(R.string.RelayHubMore, moreCount), accent);
-        if (hiddenCount > 0) span(t, LocaleController.formatString(R.string.RelayHubHiddenForNow, hiddenCount), accent);
+        if (hiddenCount > 0) span(t, LocaleController.formatPluralString("RelayHubHiddenForNow", hiddenCount), accent);
         if (!mutedBots.isEmpty()) {
-            span(t, mutedBots.size() == 1 ? LocaleController.getString(R.string.RelayHubOneBotMuted)
-                    : LocaleController.formatString(R.string.RelayHubBotsMuted, mutedBots.size()), 0);
+            span(t, LocaleController.formatPluralString("RelayHubBotsMuted", mutedBots.size()), 0);
             span(t, LocaleController.getString(R.string.RelayHubUnmute), accent);
         }
         footer.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
@@ -282,9 +281,9 @@ public class RelayHubInline extends ViewGroup implements RelayHub.Listener {
         ItemOptions o = ItemOptions.makeOptions(host, footer);
         o.setLongPressSelectionEnabled(false);
         if (moreCount > 0) o.add(R.drawable.relay_hub_stack, LocaleController.formatString(R.string.RelayHubMore, moreCount), this::expand);
-        if (hiddenCount > 0) o.add(R.drawable.msg_mute_period, LocaleController.formatString(R.string.RelayHubHiddenForNow, hiddenCount), () -> RelayHub.openPanel(host, "inline-hidden"));
+        if (hiddenCount > 0) o.add(R.drawable.msg_mute_period, LocaleController.formatPluralString("RelayHubHiddenForNow", hiddenCount), () -> RelayHub.openPanel(host, "inline-hidden"));
         for (final String bot : new ArrayList<>(mutedBots)) {
-            o.add(R.drawable.msg_unmute, LocaleController.getString(R.string.RelayHubUnmute) + " " + RelayHubPanel.botDisplayName(account, bot), () -> {
+            o.add(R.drawable.msg_unmute, LocaleController.formatString(R.string.RelayHubUnmuteBot, RelayHubPanel.botDisplayName(account, bot)), () -> {
                 RelayConfig.log("RelayHub", "unmute " + bot);
                 hub.onLane(() -> {
                     hub.store.mute(bot, false);
@@ -609,7 +608,7 @@ public class RelayHubInline extends ViewGroup implements RelayHub.Listener {
         HubComposer.Plan plan = smart ? hub.plan() : null;
         if (plan != null) for (HubComposer.Entry e : plan.tiles) if (e.widget.id.equals(w.id)) entry = e;
         // The card names no bot (owner 2026-12-07): its menu does.
-        String name = title + "\nfrom " + w.botName();
+        String name = title + "\n" + LocaleController.formatString(R.string.RelayHubFrom, w.botName());
         if (entry != null && entry.reason != null && !entry.reason.isEmpty()) {
             name += "\n" + LocaleController.formatString(R.string.RelayHubShownBecause, entry.reason);
         }

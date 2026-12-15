@@ -44,6 +44,8 @@ import org.relaychat.agent.apps.ScrollBench;
 import org.relaychat.agent.apps.WidgetKey;
 import org.relaychat.agent.apps.WidgetPool;
 import org.relaychat.agent.wire.PluginTransport;
+import org.telegram.messenger.R;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -193,7 +195,7 @@ public final class RelayAppsTab extends BaseFragment implements RelayApps.Watche
     public View createView(Context context) {
         setHasOwnBackground(true);
         simpleActionBar.setBackButtonDrawable(null);
-        simpleActionBar.setTitle("Apps");
+        simpleActionBar.setTitle(LocaleController.getString(R.string.RelayAppsTab));
         glass = new RelayAgentGlass(AndroidUtilities.density);
         contentView = new FrameLayout(context) {
             @Override
@@ -255,7 +257,7 @@ public final class RelayAppsTab extends BaseFragment implements RelayApps.Watche
         emptyLabel = new TextView(context);
         emptyLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         emptyLabel.setGravity(Gravity.CENTER);
-        emptyLabel.setText("No apps yet\n\nAsk a bot in a chat to build you one: a tracker, a dashboard, a small tool. It appears here and updates as the bot works on it.");
+        emptyLabel.setText(LocaleController.getString(R.string.RelayAppsEmptyTab));
         emptyLabel.setVisibility(View.GONE);
         column.addView(emptyLabel, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 32, 40, 32, 0));
 
@@ -528,12 +530,12 @@ public final class RelayAppsTab extends BaseFragment implements RelayApps.Watche
         emptyLabel.setTextColor(secondary);
         emptyLabel.setVisibility(appCount == 0 && widgetCount == 0 && benchItems == null ? View.VISIBLE : View.GONE);
         boolean offline = apps != null && apps.sync.lastSyncFailed() && benchItems == null;
-        statusLabel.setText("Offline · apps open from this device");
+        statusLabel.setText(LocaleController.getString(R.string.RelayAppsOffline));
         statusLabel.setTextColor(0xFFFF9500);
         statusLabel.setVisibility(offline ? View.VISIBLE : View.GONE);
         int hiddenCount = relevancePlan != null && benchItems == null ? relevancePlan.hidden.size() : 0;
         hiddenLabel.setTextColor(secondary);
-        hiddenLabel.setText(hiddenCount + " hidden for now ›");
+        hiddenLabel.setText(LocaleController.formatPluralString("RelayHubHiddenForNow", hiddenCount) + " ›");
         hiddenLabel.setVisibility(hiddenCount > 0 ? View.VISIBLE : View.GONE);
     }
 
@@ -628,30 +630,30 @@ public final class RelayAppsTab extends BaseFragment implements RelayApps.Watche
         final org.relaychat.agent.relevance.RelevanceEngine.Target target = org.relaychat.agent.relevance.RelevanceAccount.target(item,
                 app != null && app.botUserId != null ? app.botUserId : item.app, app != null ? app.name : item.app);
         org.relaychat.agent.relevance.Relex.Verdict v = relevancePlan != null ? relevancePlan.verdicts.get(key) : null;
-        if (v != null && v.reason != null && v.show && ("rule".equals(v.by) || "pin".equals(v.by))) menu.addText("Shown: " + v.reason, 13);
+        if (v != null && v.reason != null && v.show && ("rule".equals(v.by) || "pin".equals(v.by))) menu.addText(LocaleController.formatString(R.string.RelayHubShownBecause, v.reason), 13);
         final boolean pinned = apps.relevance.person.pinned("apps", key);
-        menu.add(org.telegram.messenger.R.drawable.msg_pin, pinned ? "Stop Always Showing" : "Always Show", () -> relevanceAction(apps, () -> {
+        menu.add(org.telegram.messenger.R.drawable.msg_pin, LocaleController.getString(pinned ? R.string.RelayHubStopAlwaysShowing : R.string.RelayHubAlwaysShow), () -> relevanceAction(apps, () -> {
             if (pinned) apps.relevance.person.unpin("apps", key);
             else apps.relevance.person.pin("apps", key);
         }));
         final ItemOptions sub = menu.makeSwipeback();
-        sub.add(org.telegram.messenger.R.drawable.ic_ab_back, "Back", menu::closeSwipeback);
+        sub.add(org.telegram.messenger.R.drawable.ic_ab_back, LocaleController.getString(R.string.Back), menu::closeSwipeback);
         sub.addGap();
-        sub.add("1 Hour", () -> {
+        sub.add(LocaleController.getString(R.string.RelayHubHideHour), () -> {
             menu.dismiss();
             relevanceAction(apps, () -> apps.relevance.engine.snooze(target, apps.relevance.clock.wallMs() + 3_600_000L));
         });
-        sub.add("Until Tomorrow", () -> {
+        sub.add(LocaleController.getString(R.string.RelayHubHideTomorrow), () -> {
             menu.dismiss();
             relevanceAction(apps, () -> apps.relevance.engine.snooze(target, apps.relevance.person.tomorrowMorning(apps.relevance.clock.wallMs())));
         });
-        sub.add("A Week", () -> {
+        sub.add(LocaleController.getString(R.string.RelayHubHideWeek), () -> {
             menu.dismiss();
             relevanceAction(apps, () -> apps.relevance.engine.snooze(target, apps.relevance.clock.wallMs() + 7 * 86_400_000L));
         });
-        menu.add(org.telegram.messenger.R.drawable.msg_mute, "Hide for Now", () -> menu.openSwipeback(sub));
+        menu.add(org.telegram.messenger.R.drawable.msg_mute, LocaleController.getString(R.string.RelayHubHideForNow), () -> menu.openSwipeback(sub));
         if (item.type == GridItem.Type.WIDGET && apps.relevance.person.lessLevel(key) < org.relaychat.agent.relevance.RelevancePerson.MAX_LESS) {
-            menu.add(org.telegram.messenger.R.drawable.msg_report, "Show Less Like This", () -> relevanceAction(apps, () -> apps.relevance.person.showLess(key)));
+            menu.add(org.telegram.messenger.R.drawable.msg_report, LocaleController.getString(R.string.RelayHubShowLess), () -> relevanceAction(apps, () -> apps.relevance.person.showLess(key)));
         }
     }
 
@@ -1171,9 +1173,9 @@ public final class RelayAppsTab extends BaseFragment implements RelayApps.Watche
     // MARK: Menus
 
     private ItemOptions appChildren(ItemOptions menu, final RelayApps apps, final AppSummary app) {
-        return RelayBackgroundTabs.addMenuItem(RelayAppTasksHost.addMenuItem(menu, apps, app.id), apps, app.id).add(org.telegram.messenger.R.drawable.msg_discussion, "Ask " + app.botName(), () -> apps.askBot(app.id))
-                .add(org.telegram.messenger.R.drawable.msg_clear, "Reset Data", () -> RelayAppScreen.confirmReset(this, apps, app.id))
-                .add(org.telegram.messenger.R.drawable.msg_delete, "Delete", true, () -> RelayAppScreen.confirmDelete(this, apps, app.id, false));
+        return RelayBackgroundTabs.addMenuItem(RelayAppTasksHost.addMenuItem(menu, apps, app.id), apps, app.id).add(org.telegram.messenger.R.drawable.msg_discussion, LocaleController.formatString(R.string.RelayAppsAsk, app.botName()), () -> apps.askBot(app.id))
+                .add(org.telegram.messenger.R.drawable.msg_clear, LocaleController.getString(R.string.RelayAppsResetData), () -> RelayAppScreen.confirmReset(this, apps, app.id))
+                .add(org.telegram.messenger.R.drawable.msg_delete, LocaleController.getString(R.string.Delete), true, () -> RelayAppScreen.confirmDelete(this, apps, app.id, false));
     }
 
     void showMenu(View anchor, final String appId) {
@@ -1181,7 +1183,7 @@ public final class RelayAppsTab extends BaseFragment implements RelayApps.Watche
         if (apps == null) return;
         AppSummary app = apps.sync.app(appId);
         if (app == null) return;
-        String title = app.name + " · by " + app.botName() + (app.headVersion() != null ? " · " + app.headVersion() : "");
+        String title = app.name + " · " + LocaleController.formatString(R.string.RelayAppsBy, app.botName()) + (app.headVersion() != null ? " · " + app.headVersion() : "");
         final ItemOptions menu = ItemOptions.makeOptions(this, anchor, true).addText(title, 13);
         LayoutState layout = apps.sync.layout();
         List<AppManifest.Widget> hidden = new ArrayList<AppManifest.Widget>();
@@ -1192,7 +1194,7 @@ public final class RelayAppsTab extends BaseFragment implements RelayApps.Watche
         }
         if (!hidden.isEmpty()) {
             final ItemOptions sub = menu.makeSwipeback();
-            sub.add(org.telegram.messenger.R.drawable.ic_ab_back, "Back", menu::closeSwipeback);
+            sub.add(org.telegram.messenger.R.drawable.ic_ab_back, LocaleController.getString(R.string.Back), menu::closeSwipeback);
             sub.addGap();
             for (final AppManifest.Widget w : hidden) {
                 sub.add(w.name, () -> {
@@ -1200,11 +1202,11 @@ public final class RelayAppsTab extends BaseFragment implements RelayApps.Watche
                     apps.onLane(() -> apps.sync.showWidget(appId, w.id));
                 });
             }
-            menu.add(org.telegram.messenger.R.drawable.msg_add, "Show Widget", () -> menu.openSwipeback(sub));
+            menu.add(org.telegram.messenger.R.drawable.msg_add, LocaleController.getString(R.string.RelayAppsShowWidget), () -> menu.openSwipeback(sub));
         }
         // Hide Icon (§21): only while one of its widgets is on the tab (else the icon would stay anyway).
         if (layout.canHideIcon(appId)) {
-            menu.add(org.telegram.messenger.R.drawable.msg_archive_hide, "Hide Icon", () -> apps.onLane(() -> apps.sync.setIconChoice(appId, false)));
+            menu.add(org.telegram.messenger.R.drawable.msg_archive_hide, LocaleController.getString(R.string.RelayAppsHideIcon), () -> apps.onLane(() -> apps.sync.setIconChoice(appId, false)));
         }
         // Tap Opens ▸ (apps with a page) and Move to Top (docs relay-apps-layout.md).
         if (layout.hasPage(appId)) tapOpensMenu(menu, apps, appId, true);
@@ -1230,23 +1232,23 @@ public final class RelayAppsTab extends BaseFragment implements RelayApps.Watche
     private void tapOpensMenu(final ItemOptions menu, final RelayApps apps, final String appId, boolean icon) {
         String mode = apps.sync.openMode(appId, icon);
         final ItemOptions sub = menu.makeSwipeback();
-        sub.add(org.telegram.messenger.R.drawable.ic_ab_back, "Back", menu::closeSwipeback);
+        sub.add(org.telegram.messenger.R.drawable.ic_ab_back, LocaleController.getString(R.string.Back), menu::closeSwipeback);
         sub.addGap();
-        sub.addChecked(AppManifest.OPEN_EXPAND.equals(mode), "Card", () -> {
+        sub.addChecked(AppManifest.OPEN_EXPAND.equals(mode), LocaleController.getString(R.string.RelayAppsCard), () -> {
             menu.dismiss();
             apps.onLane(() -> apps.sync.setOpenMode(appId, AppManifest.OPEN_EXPAND));
         });
-        sub.addChecked(AppManifest.OPEN_FULLSCREEN.equals(mode), "Full Screen", () -> {
+        sub.addChecked(AppManifest.OPEN_FULLSCREEN.equals(mode), LocaleController.getString(R.string.RelayAppsFullScreen), () -> {
             menu.dismiss();
             apps.onLane(() -> apps.sync.setOpenMode(appId, AppManifest.OPEN_FULLSCREEN));
         });
-        menu.add(org.telegram.messenger.R.drawable.msg_expand, "Tap Opens", () -> menu.openSwipeback(sub));
+        menu.add(org.telegram.messenger.R.drawable.msg_expand, LocaleController.getString(R.string.RelayAppsTapOpens), () -> menu.openSwipeback(sub));
     }
 
     /** Move to Top: the person's way to reorder (a bot's layout arranges the rest). The index is found when it runs. */
     private void moveMenu(ItemOptions menu, final RelayApps apps, LayoutState layout, final GridItem item) {
         if (!layout.canMoveToTop(item)) return;
-        menu.add(org.telegram.messenger.R.drawable.msg_go_up, "Move to Top", () -> apps.onLane(() -> apps.sync.moveToTop(item)));
+        menu.add(org.telegram.messenger.R.drawable.msg_go_up, LocaleController.getString(R.string.RelayHubMoveToTop), () -> apps.onLane(() -> apps.sync.moveToTop(item)));
     }
 
     void showWidgetMenu(WidgetCellView cell) {
@@ -1257,35 +1259,49 @@ public final class RelayAppsTab extends BaseFragment implements RelayApps.Watche
         final LayoutState layout = apps.sync.layout();
         final AppManifest.Widget spec = layout.widget(item.app, item.widget);
         if (app == null || spec == null) return;
-        final ItemOptions menu = ItemOptions.makeOptions(this, cell.tile, true).addText(RelayAppsLauncher.named(spec.name, app.name) + " · by " + app.botName(), 13);
+        final ItemOptions menu = ItemOptions.makeOptions(this, cell.tile, true).addText(RelayAppsLauncher.named(spec.name, app.name) + " · " + LocaleController.formatString(R.string.RelayAppsBy, app.botName()), 13);
         // The app's icon is hidden (§21): the widget's menu opens the app at its root as the icon would, and shows the icon.
         final boolean iconHidden = layout.canShowIcon(item.app);
         if (iconHidden) {
-            menu.add(org.telegram.messenger.R.drawable.msg_openin, "Open " + app.name, () -> openAppFrom(item));
+            menu.add(org.telegram.messenger.R.drawable.msg_openin, LocaleController.formatString(R.string.RelayAppsOpenApp, app.name), () -> openAppFrom(item));
         }
         if (spec.sizes.size() > 1) {
             final ItemOptions sub = menu.makeSwipeback();
-            sub.add(org.telegram.messenger.R.drawable.ic_ab_back, "Back", menu::closeSwipeback);
+            sub.add(org.telegram.messenger.R.drawable.ic_ab_back, LocaleController.getString(R.string.Back), menu::closeSwipeback);
             sub.addGap();
             for (final AppManifest.Size size : spec.sizes) {
-                sub.addChecked(size == item.size, size.title, () -> {
+                sub.addChecked(size == item.size, sizeTitle(size), () -> {
                     menu.dismiss();
                     apps.onLane(() -> apps.sync.setWidgetSize(item.app, item.widget, size));
                 });
             }
-            menu.add(org.telegram.messenger.R.drawable.msg_expand, "Size", () -> menu.openSwipeback(sub));
+            menu.add(org.telegram.messenger.R.drawable.msg_expand, LocaleController.getString(R.string.RelayHubSize), () -> menu.openSwipeback(sub));
         }
         // Tap Opens ▸ for a widget that opens its app; Move to Top (docs relay-apps-layout.md).
         if (spec.opens) tapOpensMenu(menu, apps, item.app, false);
         moveMenu(menu, apps, layout, item);
         relevanceMenu(menu, apps, item);
-        menu.add(org.telegram.messenger.R.drawable.msg_remove, "Remove Widget", () -> apps.onLane(() -> apps.sync.removeWidget(item.app, item.widget)));
+        menu.add(org.telegram.messenger.R.drawable.msg_remove, LocaleController.getString(R.string.RelayAppsRemoveWidget), () -> apps.onLane(() -> apps.sync.removeWidget(item.app, item.widget)));
         if (iconHidden) {
-            menu.add(org.telegram.messenger.R.drawable.msg_archive_show, "Show Icon", () -> apps.onLane(() -> apps.sync.setIconChoice(item.app, true)));
+            menu.add(org.telegram.messenger.R.drawable.msg_archive_show, LocaleController.getString(R.string.RelayAppsShowIcon), () -> apps.onLane(() -> apps.sync.setIconChoice(item.app, true)));
         }
         menu.addGap();
         appChildren(menu, apps, app);
         showTileMenu(menu);
+    }
+
+    /** A widget size as the Size menu names it (the manifest's {@link AppManifest.Size#title} is English). */
+    static String sizeTitle(AppManifest.Size size) {
+        switch (size) {
+            case S:
+                return LocaleController.getString(R.string.RelayHubSizeSmall);
+            case M:
+                return LocaleController.getString(R.string.RelayAppsSizeMedium);
+            case L:
+                return LocaleController.getString(R.string.RelayAppsSizeLarge);
+            default:
+                return size.title;
+        }
     }
 
     // MARK: The benchmark (DEBUG)

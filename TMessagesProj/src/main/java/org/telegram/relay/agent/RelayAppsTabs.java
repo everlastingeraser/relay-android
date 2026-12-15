@@ -1,5 +1,7 @@
 package org.telegram.relay.agent;
 
+import org.telegram.messenger.R;
+import org.telegram.messenger.LocaleController;
 import org.telegram.ui.Components.glass.GlassTabView;
 
 /**
@@ -21,7 +23,7 @@ public final class RelayAppsTabs {
         int n = c != null ? c.apps.sync.badgeCount() : 0;
         String badge = n > 0 ? (n > 99 ? "99+" : String.valueOf(n)) : null;
         tab.setCounter(badge, false, animated);
-        tab.setContentDescription(badge != null ? "Apps, " + badge + " new or updated" : "Apps");
+        tab.setContentDescription(badge != null ? LocaleController.formatString(R.string.RelayAppsButtonBadge, badge) : LocaleController.getString(R.string.RelayAppsTab));
         if (account >= 0 && account < shown.length) {
             shown[account] = badge != null ? badge : "";
         }
