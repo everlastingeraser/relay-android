@@ -304,6 +304,17 @@ final class RelayWrite {
                 props = props != null ? props.deepCopy() : new JsonObject();
                 props.add(org.telegram.relay.agent.RelayAgentProgressPrefs.PROPS_KEY, progressPrefs);
             }
+            // Agent control (docs/relay-agent-control.md, decision 2): the device this was written on, so the bot's
+            // ui_* commands come back to it; and the screen under the agent's sheet when it was written there.
+            if (toBot) {
+                String deviceId = org.telegram.relay.agent.RelayAgentCoordinator.deviceIdOf(account.account);
+                JsonObject screen = org.telegram.relay.agent.RelayAgentSheet.screenProps(account.account, channelId);
+                if (deviceId != null || screen != null) {
+                    props = props != null ? props.deepCopy() : new JsonObject();
+                    if (deviceId != null) props.addProperty("relay_device", deviceId);
+                    if (screen != null) props.add("relay_screen", screen);
+                }
+            }
             Post post = org.telegram.relay.agent.RelayAgentCoordinator.sendPost(account.account, channelId, rootId, channelType(channelId),
                     toBot, props, withProps -> {
                         draft.props = withProps;

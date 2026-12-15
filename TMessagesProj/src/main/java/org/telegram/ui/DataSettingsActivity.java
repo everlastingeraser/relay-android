@@ -123,6 +123,60 @@ public class DataSettingsActivity extends BaseFragment {
     private boolean storageUsageLoading;
     private long storageUsageSize;
 
+    /**
+     * The Auto-Download switch of a network (0 mobile, 1 Wi-Fi, 2 roaming) as its row shows it: on with at least one
+     * media type (Relay agent control reads it, docs/relay-agent-control.md).
+     */
+    public static boolean relayAutoDownloadOn(int account, int num) {
+        DownloadController dc = DownloadController.getInstance(account);
+        DownloadController.Preset preset = num == 0 ? dc.getCurrentMobilePreset() : num == 1 ? dc.getCurrentWiFiPreset() : dc.getCurrentRoamingPreset();
+        boolean enabled = num == 0 ? dc.mobilePreset.enabled : num == 1 ? dc.wifiPreset.enabled : dc.roamingPreset.enabled;
+        if (preset == null) {
+            return enabled;
+        }
+        boolean any = false;
+        for (int a = 0; a < preset.mask.length; a++) {
+            any |= (preset.mask[a] & (DownloadController.AUTODOWNLOAD_TYPE_PHOTO | DownloadController.AUTODOWNLOAD_TYPE_VIDEO | DownloadController.AUTODOWNLOAD_TYPE_DOCUMENT)) != 0;
+        }
+        return any && enabled;
+    }
+
+    /** The Auto-Download row's switch tap ({@code checked}: as the row showed it); the row and Relay agent control call it. */
+    public static void relayToggleAutoDownload(int account, int num, boolean checked) {
+        DownloadController dc = DownloadController.getInstance(account);
+        DownloadController.Preset preset;
+        DownloadController.Preset defaultPreset;
+        String key;
+        String key2;
+        if (num == 0) {
+            preset = dc.mobilePreset;
+            defaultPreset = dc.mediumPreset;
+            key = "mobilePreset";
+            key2 = "currentMobilePreset";
+        } else if (num == 1) {
+            preset = dc.wifiPreset;
+            defaultPreset = dc.highPreset;
+            key = "wifiPreset";
+            key2 = "currentWifiPreset";
+        } else {
+            preset = dc.roamingPreset;
+            defaultPreset = dc.lowPreset;
+            key = "roamingPreset";
+            key2 = "currentRoamingPreset";
+        }
+        if (!checked && preset.enabled) {
+            preset.set(defaultPreset);
+        } else {
+            preset.enabled = !preset.enabled;
+        }
+        SharedPreferences.Editor editor = MessagesController.getMainSettings(account).edit();
+        editor.putString(key, preset.toString());
+        editor.putInt(key2, 3);
+        editor.commit();
+        dc.checkAutodownloadSettings();
+        dc.savePresetToServer(num);
+    }
+
     @Override
     public boolean onFragmentCreate() {
         super.onFragmentCreate();
@@ -335,48 +389,14 @@ public class DataSettingsActivity extends BaseFragment {
 
                     NotificationsCheckCell cell = (NotificationsCheckCell) view;
                     boolean checked = cell.isChecked();
-
-                    DownloadController.Preset preset;
-                    DownloadController.Preset defaultPreset;
-                    String key;
-                    String key2;
-                    int num;
-                    if (position == mobileRow) {
-                        preset = DownloadController.getInstance(currentAccount).mobilePreset;
-                        defaultPreset = DownloadController.getInstance(currentAccount).mediumPreset;
-                        key = "mobilePreset";
-                        key2 = "currentMobilePreset";
-                        num = 0;
-                    } else if (position == wifiRow) {
-                        preset = DownloadController.getInstance(currentAccount).wifiPreset;
-                        defaultPreset = DownloadController.getInstance(currentAccount).highPreset;
-                        key = "wifiPreset";
-                        key2 = "currentWifiPreset";
-                        num = 1;
-                    } else {
-                        preset = DownloadController.getInstance(currentAccount).roamingPreset;
-                        defaultPreset = DownloadController.getInstance(currentAccount).lowPreset;
-                        key = "roamingPreset";
-                        key2 = "currentRoamingPreset";
-                        num = 2;
-                    }
-                    if (!checked && preset.enabled) {
-                        preset.set(defaultPreset);
-                    } else {
-                        preset.enabled = !preset.enabled;
-                    }
-                    SharedPreferences.Editor editor = MessagesController.getMainSettings(currentAccount).edit();
-                    editor.putString(key, preset.toString());
-                    editor.putInt(key2, 3);
-                    editor.commit();
+                    int num = position == mobileRow ? 0 : position == wifiRow ? 1 : 2;
+                    relayToggleAutoDownload(currentAccount, num, checked);
 
                     cell.setChecked(!checked);
                     RecyclerView.ViewHolder holder = listView.findContainingViewHolder(view);
                     if (holder != null) {
                         listAdapter.onBindViewHolder(holder, position);
                     }
-                    DownloadController.getInstance(currentAccount).checkAutodownloadSettings();
-                    DownloadController.getInstance(currentAccount).savePresetToServer(num);
                     updateRows(false);
                 } else {
                     int type;

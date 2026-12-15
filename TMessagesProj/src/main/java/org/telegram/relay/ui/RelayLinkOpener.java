@@ -43,6 +43,11 @@ public final class RelayLinkOpener implements RelayLinks.Handler {
         return true;
     }
 
+    /** Agent control (docs/relay-agent-control.md): opens a resolved destination on the current stack, as a link does. */
+    public static void showDestination(RelayLinks.Link link, RelayPermalinks.Destination d, String error) {
+        show(link, d, error);
+    }
+
     private static void show(RelayLinks.Link link, RelayPermalinks.Destination d, String error) {
         BaseFragment fragment = LaunchActivity.getSafeLastFragment();
         if (fragment == null || fragment.getParentActivity() == null) {

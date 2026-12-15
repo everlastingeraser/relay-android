@@ -12133,4 +12133,14 @@
     <string name="RelaySysDisplayNameChange">%1$s updated the channel display name to: %2$s</string>
     <string name="RelaySysChannelArchived">%1$s archived the channel.</string>
     <string name="RelaySysChannelRestored">%1$s unarchived the channel.</string>
+    <!-- Relay agent control (docs/relay-agent-control.md) -->
+    <string name="RelayAgentNoBot">No agent yet: start a chat with a bot first</string>
+    <string name="RelayAgentContext">Context: %1$s</string>
+    <string name="RelayAgentContextRemove">Remove</string>
+    <string name="RelayAgentAsk">Ask %1$s</string>
+    <string name="RelayAgentPage">Agent</string>
+    <string name="RelayAgentPageHeader">Who answers from any screen</string>
+    <string name="RelayAgentAutomatic">Automatic</string>
+    <string name="RelayAgentPageInfo">The round button left of the tab bar and Ask in a message\'s menu open this agent\'s conversation over the current screen. Automatic: the bot you worked with last.</string>
+    <string name="RelayAgentPageNow">Now: %1$s</string>
 </resources>

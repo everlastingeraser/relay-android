@@ -150,6 +150,7 @@ public final class RelayAgentCoordinator {
         this.agent.tasks.setHost(new RelayAppTasksHost(this));
         this.apps = new RelayApps(this, relayAccount.session.userId, transport, clock);
         this.session.setApps(apps);
+        this.session.setControl(new RelayAgentControlHost(account)); // agent control (docs/relay-agent-control.md)
         this.hub = new org.telegram.relay.hub.RelayHub(account, relayAccount.session.userId, transport, clock); // nav §5
         this.hub.setRelevance(apps.relevance.hubProvider); // relevance: the Hub's WidgetRelevance (design P3/P4)
         this.hub.setRelevanceAccount(apps.relevance); // relevance P4: the composed Hub (pins, slots, scenes)
@@ -226,8 +227,15 @@ public final class RelayAgentCoordinator {
 
     /** The bridge (RelayAgentTurns): {@code botUserId}'s turn ended in a DM; its tasks stop showing it at work. */
     public static void botTurnEnded(int account, String botUserId) {
+        RelayAgentSheet.noteAgentWork(account, botUserId); // agent control: the default agent is the latest work's bot
         RelayAgentCoordinator c = of(account);
         if (c != null) c.session.botTurnEnded(botUserId);
+    }
+
+    /** Agent control (docs/relay-agent-control.md): this device's id in the agent channel (posts to bots carry it), or null. */
+    public static String deviceIdOf(int account) {
+        RelayAgentCoordinator c = of(account);
+        return c != null ? c.session.deviceId() : null;
     }
 
     public static RelayAgentCoordinator of(int account) {

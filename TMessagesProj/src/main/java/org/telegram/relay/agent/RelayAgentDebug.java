@@ -131,6 +131,30 @@ public final class RelayAgentDebug {
             extra.add("state", org.telegram.relay.bridge.RelayBotTopics.debugSetOverride(account, intent.getStringExtra("bot"), intent.getStringExtra("mode")));
             return true;
         }
+        if (op.equals("agent-control")) {
+            // Agent control (docs/relay-agent-control.md), setup only: --es do state|cmd|hold; cmd: --es action ui_* --es
+            // args '{json}' (run here as if the plugin sent it, from the person's agent); hold: --es on 1|0 (toasts and
+            // banners wait for a tap).
+            RelayAgentControlHost host = RelayAgentControlHost.of(account);
+            if (host == null) {
+                out.addProperty("error", "no agent control for account " + account);
+                return false;
+            }
+            String what = intent.getStringExtra("do");
+            if ("hold".equals(what)) {
+                RelayAgentControlHost.holdOverlays = !"0".equals(intent.getStringExtra("on"));
+                extra.addProperty("hold", RelayAgentControlHost.holdOverlays);
+                return true;
+            }
+            if ("cmd".equals(what)) {
+                String args = intent.getStringExtra("args");
+                com.google.gson.JsonObject a = args != null && !args.isEmpty() ? com.google.gson.JsonParser.parseString(args).getAsJsonObject() : new com.google.gson.JsonObject();
+                extra.add("result", host.debugRun(intent.getStringExtra("action"), a).toJson());
+                return true;
+            }
+            extra.add("state", host.debugState());
+            return true;
+        }
         final RelayAgentCoordinator c = RelayAgentCoordinator.of(account);
         if (c == null && !op.equals("browse")) {
             out.addProperty("error", "no agent session for account " + account);

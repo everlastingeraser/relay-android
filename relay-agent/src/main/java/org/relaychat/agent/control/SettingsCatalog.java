@@ -507,7 +507,7 @@ public final class SettingsCatalog {
             // Appearance (Settings › Chat Settings on Android)
             s("appearance.theme", "appearance", "Цветовая тема", "Color Theme", Kind.ENUM)
                     .o("day_classic", "Классическая", "Classic").o("day", "Дневная", "Day").o("night", "Ночная", "Night")
-                    .o("night_tinted", "Тёмно-синяя", "Tinted").o("arctic", "Арктическая", "Arctic")
+                    .o("night_tinted", "Тёмно-синяя", "Tinted").o("arctic", "Холодная", "Arctic")
                     .page("appearance", "themeListRow").syn("тема", "theme", "цвет", "color").build(),
             s("appearance.night_mode", "appearance", "Ночной режим", "Night Mode", Kind.BOOL)
                     .page("appearance", "nightThemeRow")

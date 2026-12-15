@@ -283,4 +283,129 @@ public final class RelayHooks {
             return null;
         }
     }
+
+    // MARK: - Agent control (docs/relay-agent-control.md)
+
+    /**
+     * The account's chats as agent control names them (a channel's display name and {@code ~name}, a DM partner's name
+     * and {@code @username}, the bot when the partner is one). Blocks on the directory: never on the main thread.
+     */
+    public static java.util.List<org.relaychat.agent.control.AgentChats.Chat> agentChats(int account) {
+        java.util.List<org.relaychat.agent.control.AgentChats.Chat> out = new java.util.ArrayList<>();
+        RelayAccount relayAccount = RelayAccount.get(account);
+        if (relayAccount == null) {
+            return out;
+        }
+        try {
+            RelayReadPath path = RelayReadPath.of(relayAccount);
+            RelayDirectory.Snapshot snapshot = path.directory.get(60_000);
+            java.util.List<String> missing = new java.util.ArrayList<>();
+            for (org.telegram.relay.mattermost.model.Channel c : snapshot.channels.values()) {
+                String partner = path.directory.dmUser(c);
+                if (partner != null && relayAccount.cachedUser(partner) == null) missing.add(partner);
+            }
+            if (!missing.isEmpty()) {
+                try {
+                    relayAccount.ensureUsers(missing);
+                } catch (Throwable ignore) {
+                }
+            }
+            for (org.telegram.relay.mattermost.model.Channel c : snapshot.channels.values()) {
+                if (c.deleteAt != 0) continue;
+                String title = c.displayName != null ? c.displayName : c.name;
+                String handle = "~" + c.name;
+                String bot = null;
+                String partner = path.directory.dmUser(c);
+                if (partner != null) {
+                    org.telegram.relay.mattermost.model.User user = relayAccount.cachedUser(partner);
+                    if (user != null) {
+                        String full = ((user.firstName != null ? user.firstName : "") + " " + (user.lastName != null ? user.lastName : "")).trim();
+                        title = user.nickname != null && !user.nickname.isEmpty() ? user.nickname : !full.isEmpty() ? full : user.username;
+                        handle = "@" + user.username;
+                        if (user.isBot && user.deleteAt == 0 && !partner.equals(relayAccount.session.userId)) bot = user.id;
+                    }
+                }
+                out.add(new org.relaychat.agent.control.AgentChats.Chat(c.id, path.directory.dialogId(c), title, handle, bot, c.lastPostAt));
+            }
+        } catch (Throwable t) {
+            RelayConfig.logError(RelayConfig.TAG_BRIDGE, "agent chats", t);
+        }
+        return out;
+    }
+
+    /** A post the server's search found: its id, text, channel and that channel's title. */
+    public static final class FoundPost {
+        public String postId;
+        public String text;
+        public String channelId;
+    }
+
+    /** The server's post search (as chat search runs it), newest first, at most {@code limit}. Never on the main thread. */
+    public static java.util.List<FoundPost> agentSearchPosts(int account, String query, int limit) {
+        java.util.List<FoundPost> out = new java.util.ArrayList<>();
+        RelayAccount relayAccount = RelayAccount.get(account);
+        if (relayAccount == null || query == null || query.trim().isEmpty()) {
+            return out;
+        }
+        try {
+            RelayDirectory.Snapshot snapshot = RelayReadPath.of(relayAccount).directory.get(60_000);
+            java.util.List<String> teams = new java.util.ArrayList<>();
+            for (org.telegram.relay.mattermost.model.Team t : snapshot.teams) teams.add(t.id);
+            java.util.List<org.telegram.relay.mattermost.model.Post> posts = RelaySearch.of(relayAccount).searchPosts(teams, query.trim(), false, null);
+            for (org.telegram.relay.mattermost.model.Post p : posts) {
+                if (out.size() >= limit) break;
+                FoundPost f = new FoundPost();
+                f.postId = p.id;
+                f.text = p.message != null ? p.message : "";
+                f.channelId = p.channelId;
+                out.add(f);
+            }
+        } catch (Throwable t) {
+            RelayConfig.logError(RelayConfig.TAG_BRIDGE, "agent search", t);
+        }
+        return out;
+    }
+
+    /** The Mattermost post of a message (a thread's root, a quoted message), or null. Never on the main thread. */
+    public static String postIdOfMessage(int account, long dialogId, int messageId) {
+        RelayAccount relayAccount = RelayAccount.get(account);
+        if (relayAccount == null || messageId <= 0) {
+            return null;
+        }
+        try {
+            RelayReadPath path = RelayReadPath.of(relayAccount);
+            String channelId = path.directory.channelIdOf(dialogId);
+            RelayHistory.Unit unit = channelId != null ? path.history.unitAt(channelId, messageId) : null;
+            return unit != null ? unit.layout.post.id : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** A user's Telegram id for a Mattermost user id or {@code @username} (fetched when unknown), or 0. Never on the main thread. */
+    public static long agentUserDialogId(int account, String user) {
+        RelayAccount relayAccount = RelayAccount.get(account);
+        if (relayAccount == null || user == null || user.isEmpty()) {
+            return 0;
+        }
+        try {
+            org.telegram.relay.mattermost.model.User found;
+            if (user.startsWith("@")) {
+                found = relayAccount.client.userByUsername(user.substring(1));
+            } else {
+                found = relayAccount.cachedUser(user);
+                if (found == null) {
+                    relayAccount.ensureUsers(Collections.singletonList(user));
+                    found = relayAccount.cachedUser(user);
+                }
+            }
+            if (found == null) {
+                return 0;
+            }
+            relayAccount.rememberUser(found);
+            return relayAccount.userTlId(found.id);
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
 }

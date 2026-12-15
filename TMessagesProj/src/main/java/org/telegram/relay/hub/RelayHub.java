@@ -411,6 +411,11 @@ public final class RelayHub {
         return openPanel(host, source) != null;
     }
 
+    /** Agent control (docs/relay-agent-control.md): the Hub panel is in front (a navigation waits behind a banner). */
+    public static boolean panelShown(int account) {
+        return RelayHubPanel.shown(account) != null;
+    }
+
     /** Opens the Hub panel over the current root screen (the debug remote; {@link #show} for the person's ways in). */
     public static RelayHubPanel openPanel(BaseFragment host, String source) {
         FrameLayout container = containerFor(host);

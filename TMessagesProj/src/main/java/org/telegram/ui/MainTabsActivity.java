@@ -304,6 +304,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         checkContactsTabBadge();
         if (org.telegram.relay.RelayConfig.ENABLED) {
             org.telegram.relay.bridge.RelayMentions.refreshSoon(currentAccount, 500); // Relay: read elsewhere while away
+            if (relayAgentButton != null) relayAgentButton.refresh(); // Relay agent control: a new bot DM, another agent
         }
         checkUnreadCount(true);
 
@@ -476,7 +477,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 }
             });
             relayAppsButton.setTabSelected(viewPager.getCurrentPosition() == POSITION_RELAY_APPS, false);
-            tabsViewWrapper = new org.telegram.relay.nav.RelayNavBar(context, tabsView, relayAppsButton);
+            // Relay agent control (docs/relay-agent-control.md, "(c)"): the agent's round button left of the bar.
+            relayAgentButton = new org.telegram.relay.agent.RelayAgentButton(context, currentAccount);
+            final BlurredBackgroundDrawable agentGlass = iBlur3FactoryGlass.create(relayAgentButton, BlurredBackgroundProviderImpl.mainTabs(resourceProvider));
+            agentGlass.setRadius(dp(DialogsActivity.MAIN_TABS_HEIGHT / 2f));
+            agentGlass.setPadding(dp(DialogsActivity.MAIN_TABS_MARGIN - 0.334f));
+            relayAgentButton.setBackground(agentGlass);
+            relayAgentButtonBackground = agentGlass;
+            tabsViewWrapper = new org.telegram.relay.nav.RelayNavBar(context, tabsView, relayAppsButton, relayAgentButton);
         } else {
             tabsViewWrapper = new FrameLayout(context);
         }
@@ -484,6 +492,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         if (relayAppsButton != null) {
             tabsViewWrapper.addView(relayAppsButton, LayoutHelper.createFrame(org.telegram.relay.nav.RelayNavBar.BUTTON_DP, org.telegram.relay.nav.RelayNavBar.BUTTON_DP, Gravity.BOTTOM | Gravity.RIGHT));
+        }
+        if (relayAgentButton != null) {
+            tabsViewWrapper.addView(relayAgentButton, LayoutHelper.createFrame(org.telegram.relay.nav.RelayNavBar.BUTTON_DP, org.telegram.relay.nav.RelayNavBar.BUTTON_DP, Gravity.BOTTOM | Gravity.LEFT));
         }
         tabsViewWrapper.setClipToPadding(false);
         contentView.addView(tabsViewWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
@@ -986,6 +997,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     // Relay (nav): the round Apps button (debug state, the launcher's anchor) and its glass.
     private org.telegram.relay.nav.RelayAppsButton relayAppsButton;
     private BlurredBackgroundDrawable relayAppsButtonBackground;
+    private org.telegram.relay.agent.RelayAgentButton relayAgentButton;
+    private BlurredBackgroundDrawable relayAgentButtonBackground;
 
     public org.telegram.relay.nav.RelayAppsButton relayAppsButton() {
         return relayAppsButton;
@@ -1342,6 +1355,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             relayAppsButton.setVisibility(factor > 0 ? View.VISIBLE : View.GONE);
             relayAppsButton.setEnabled(factor >= 1);
         }
+        if (relayAgentButton != null) {
+            relayAgentButton.setShownWithBar(factor > 0, factor); // Relay agent control: the agent's button goes with the bar
+        }
     }
 
     private void checkUi_callTabVisible(boolean callTabsVisible, boolean animated) {
@@ -1528,6 +1544,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (relayAppsButtonBackground != null) {
             relayAppsButtonBackground.updateColors(); // Relay
             relayAppsButton.invalidate();
+        }
+        if (relayAgentButtonBackground != null) {
+            relayAgentButtonBackground.updateColors(); // Relay agent control
+            relayAgentButton.invalidate();
         }
         blur3_invalidateBlur();
         if (fadeView != null) {

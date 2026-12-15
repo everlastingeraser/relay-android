@@ -102,6 +102,63 @@ public final class RelayNotifications {
         return push != null && !push.isEmpty() ? push : "mention";
     }
 
+    // MARK: - Agent control (docs/relay-agent-control.md): Mattermost's notification settings, read and written
+
+    /** The person's {@code notify_props[key]} (cached user; the server's default for an unset key), or null. */
+    public static String userNotifyProp(int accountNum, String key) {
+        RelayAccount account = RelayAccount.get(accountNum);
+        if (account == null) {
+            return null;
+        }
+        User me = account.cachedUser(account.session.userId);
+        String v = me != null && me.notifyProps != null ? me.notifyProps.get(key) : null;
+        if ((v == null || v.isEmpty()) && "push".equals(key)) {
+            return userPushLevel(account);
+        }
+        return v;
+    }
+
+    /** Patches the person's {@code notify_props} ({@code PUT /users/me/patch}), as Mattermost's settings do. Never on the main thread. */
+    public static void setUserNotifyProps(int accountNum, Map<String, String> changes) throws Exception {
+        RelayAccount account = RelayAccount.get(accountNum);
+        if (account == null) {
+            throw new IllegalStateException("no account");
+        }
+        User me = account.client.me();
+        Map<String, String> notify = new HashMap<>(me.notifyProps != null ? me.notifyProps : new HashMap<String, String>());
+        notify.putAll(changes);
+        com.google.gson.JsonObject patch = new com.google.gson.JsonObject();
+        patch.add("notify_props", Json.GSON.toJsonTree(notify));
+        me = account.client.patchMe(patch);
+        account.rememberUser(me);
+        RelayConfig.log(TAG, "notify props: " + changes.keySet());
+    }
+
+    /** A channel's own push level ({@code default}, {@code all}, {@code mention}, {@code none}). */
+    public static String channelPushLevel(int accountNum, String channelId) {
+        RelayAccount account = RelayAccount.get(accountNum);
+        if (account == null) {
+            return null;
+        }
+        String level = memberProps(account, channelId).get("push");
+        return level == null || level.isEmpty() ? "default" : level;
+    }
+
+    /** Sets a channel's push level (the channel member's {@code notify_props.push}). Never on the main thread. */
+    public static void setChannelPushLevel(int accountNum, String channelId, String level) throws Exception {
+        RelayAccount account = RelayAccount.get(accountNum);
+        if (account == null) {
+            throw new IllegalStateException("no account");
+        }
+        Map<String, String> patch = new HashMap<>();
+        patch.put("push", level);
+        account.client.updateChannelNotifyProps(channelId, patch);
+        Map<String, String> props = new HashMap<>(memberProps(account, channelId));
+        props.put("push", level);
+        channelProps.put(account.account + ":" + channelId, props);
+        RelayReadPath.of(account).directory.invalidate();
+    }
+
     // MARK: - Session start (polish 2a)
 
     static final String KV_NOTIFY_SINCE = "notify_since";

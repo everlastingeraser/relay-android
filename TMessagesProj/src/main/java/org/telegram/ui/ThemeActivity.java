@@ -567,13 +567,44 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         updateRows(true);
     }
 
+    /** Relay agent control (ui_screen): the Auto-Night page rather than Chat Settings. */
+    public boolean relayIsNightPage() {
+        return currentType == THEME_TYPE_NIGHT;
+    }
+
+    /** Message corners (0…17) as the slider sets them; the slider and Relay agent control call it. False when unchanged. */
+    public static boolean applyBubbleRadius(int size) {
+        if (size == SharedConfig.bubbleRadius) {
+            return false;
+        }
+        SharedConfig.bubbleRadius = size;
+        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
+        SharedPreferences.Editor editor = preferences.edit();
+        editor.putInt("bubbleRadius", SharedConfig.bubbleRadius);
+        editor.commit();
+        return true;
+    }
+
+    /** Text size (12…30) as the slider sets it; the slider and Relay agent control call it. False when unchanged. */
+    public static boolean applyFontSize(int size) {
+        if (size == SharedConfig.fontSize) {
+            return false;
+        }
+        SharedConfig.fontSize = size;
+        SharedConfig.fontSizeIsDefault = false;
+        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
+        if (preferences == null) {
+            return false;
+        }
+        SharedPreferences.Editor editor = preferences.edit();
+        editor.putInt("fons_size", SharedConfig.fontSize);
+        editor.commit();
+        Theme.createCommonMessageResources();
+        return true;
+    }
+
     private boolean setBubbleRadius(int size, boolean layout) {
-        if (size != SharedConfig.bubbleRadius) {
-            SharedConfig.bubbleRadius = size;
-            SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-            SharedPreferences.Editor editor = preferences.edit();
-            editor.putInt("bubbleRadius", SharedConfig.bubbleRadius);
-            editor.commit();
+        if (applyBubbleRadius(size)) {
 
             RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(textSizeRow);
             if (holder != null && holder.itemView instanceof TextSizeCell) {
@@ -603,18 +634,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private boolean setFontSize(int size) {
-        if (size != SharedConfig.fontSize) {
-            SharedConfig.fontSize = size;
-            SharedConfig.fontSizeIsDefault = false;
-            SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
-            if (preferences == null) {
-                return false;
-            }
-            SharedPreferences.Editor editor = preferences.edit();
-            editor.putInt("fons_size", SharedConfig.fontSize);
-            editor.commit();
-
-            Theme.createCommonMessageResources();
+        if (applyFontSize(size)) {
 
             RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(textSizeRow);
             if (holder != null && holder.itemView instanceof TextSizeCell) {
