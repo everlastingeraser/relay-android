@@ -243,6 +243,7 @@ public final class RelayDebugNav {
             default:
                 if (op.startsWith("drawer")) return drawer(op, intent, extra, out);
                 if (op.startsWith("hub")) return hub(account, op, intent, extra, out);
+                if (op.equals("home")) return home(account, intent, extra, out);
                 out.addProperty("error", "unknown op " + op);
                 return false;
         }
@@ -313,6 +314,49 @@ public final class RelayDebugNav {
             return o;
         }));
         return ok;
+    }
+
+    /**
+     * Home Screen widgets (docs/relay/HOME-WIDGETS.md): do=state (default) | pull | redraw | add card=<bot.slug> (the
+     * pin dialog) | set widget=<id|all> card=<bot.slug> (a placed widget's card, as its configuration sets it).
+     */
+    private static boolean home(final int account, final Intent intent, JsonObject extra, JsonObject out) throws Exception {
+        String what = intent.getStringExtra("do") != null ? intent.getStringExtra("do") : "state";
+        org.telegram.relay.home.RelayHome home = org.telegram.relay.home.RelayHome.of(account);
+        if ("pull".equals(what) && home != null) {
+            home.store.refresh("debug");
+        } else if ("redraw".equals(what)) {
+            org.telegram.relay.home.RelayHomeWidgetProvider.updateAll(ApplicationLoader.applicationContext, "debug");
+        } else if ("set".equals(what) && home != null) {
+            // The card of a placed widget, as its configuration would choose it: widget=<app widget id|all> card=<id>.
+            final org.relaychat.agent.home.HomeCard card = home.store.card(intent.getStringExtra("card"));
+            if (card == null) {
+                out.addProperty("error", "home do=set widget=<id|all> card=<a card id>");
+                return false;
+            }
+            String w = intent.getStringExtra("widget");
+            android.content.Context ctx = ApplicationLoader.applicationContext;
+            android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(ctx);
+            int[] ids = m.getAppWidgetIds(new android.content.ComponentName(ctx, org.telegram.relay.home.RelayHomeWidgetProvider.class));
+            for (int id : ids) {
+                if (!"all".equals(w) && !String.valueOf(id).equals(w)) continue;
+                org.telegram.relay.home.RelayHomeWidgetConfig.set(ctx, id, home.userId, home.serverUrl, card.id, card.title);
+            }
+            org.telegram.relay.home.RelayHomeWidgetProvider.updateAll(ctx, "debug set");
+        } else if ("add".equals(what) && home != null) {
+            final org.relaychat.agent.home.HomeCard card = home.store.card(intent.getStringExtra("card"));
+            if (card == null) {
+                out.addProperty("error", "home do=add card=<a card id>");
+                return false;
+            }
+            main(() -> {
+                org.telegram.relay.home.RelayHomeUi.add(LaunchActivity.getSafeLastFragment(), account, card);
+                return true;
+            });
+        }
+        Thread.sleep(300);
+        merge(extra, org.telegram.relay.home.RelayHome.debugState());
+        return true;
     }
 
     private static boolean hub(final int account, String op, final Intent intent, JsonObject extra, JsonObject out) throws Exception {

@@ -41224,6 +41224,11 @@ public class ChatActivity extends BaseFragment implements
             if (isQuickRepliesOrWelcomeMessagesMode()) return;
 
             final TL_keyboard.TL_inlineButtonTypeUrl buttonTypeUrl = TLKeyboardHelper.getType(button, TL_keyboard.TL_inlineButtonTypeUrl.class);
+            if (org.telegram.relay.RelayConfig.ENABLED && buttonTypeUrl != null && org.telegram.relay.home.RelayHomeChatButton.isHomeLink(buttonTypeUrl.url)) {
+                // Relay: «Add to Home Screen» under a bot's home card (docs/relay/HOME-WIDGETS.md), no «Open this link?».
+                org.telegram.relay.home.RelayHomeUi.handleLink(ChatActivity.this, buttonTypeUrl.url);
+                return;
+            }
             if (getParentActivity() == null || bottomChannelButtonsLayout.getVisibility() == View.VISIBLE &&
                     buttonTypeUrl == null &&
                     !(TLKeyboardHelper.isType(button, TL_keyboard.TL_inlineButtonTypeSwitchInline.class)) &&

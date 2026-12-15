@@ -120,6 +120,12 @@ public final class RelayLinks {
             RelayConfig.log(TAG, "ignored " + scheme + " link");
             return true;
         }
+        if (SCHEME.equals(scheme) && "home".equalsIgnoreCase(uri.getHost())) {
+            // relay://home/add?bot=&slug= (a bot's Home Screen widget, docs/relay/HOME-WIDGETS.md) typed as a link.
+            org.telegram.ui.ActionBar.BaseFragment last = org.telegram.ui.LaunchActivity.getSafeLastFragment();
+            if (last != null) org.telegram.relay.home.RelayHomeUi.handleLink(last, uri.toString());
+            return true;
+        }
         if (SCHEME.equals(scheme) || MATTERMOST_SCHEME.equals(scheme) || "http".equals(scheme) || "https".equals(scheme)) {
             final Link link = parse(uri.toString());
             if (link != null) {

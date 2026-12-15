@@ -200,6 +200,7 @@ final class RelayConvert {
             }
             if (forwarded == null) {
                 RelayPostActions.apply(account, post, directMessage, m); // buttons under posts (docs/relay-post-actions.md)
+                org.telegram.relay.home.RelayHomeChatButton.apply(account, post, m); // «Add to Home Screen» (docs/relay/HOME-WIDGETS.md)
             }
         } else {
             m.message = "";

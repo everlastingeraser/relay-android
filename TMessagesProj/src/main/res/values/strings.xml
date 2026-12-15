@@ -11927,5 +11927,7 @@
     <string name="RelayAboutDescription">Relay is a client for Mattermost. It talks only to your Mattermost server.</string>
     <string name="RelayAboutLicenses">Open-Source Licenses</string>
     <string name="RelayAboutGplNotice">Relay for Android is based on Telegram for Android and, like it, is free software under the GNU General Public License, version 2 or later. Telegram is a trademark of its owners; Relay is not affiliated with or endorsed by Telegram.</string>
+    <string name="RelayHomeWidgetLabel">Bot widget</string>
+    <string name="RelayHomeWidgetDescription">A widget a bot made for you: a parcel\'s status, notes for your next meeting, a scoreboard. Ask a bot in Relay to make one.</string>
     <string name="RelayAboutSourceCode">Telegram for Android source code</string>
 </resources>

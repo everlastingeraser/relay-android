@@ -8,4 +8,10 @@
     <color name="widget_divider">#000000</color>
     <color name="widget_action_text">#75ADE5</color>
     <color name="widget_edit_text">#8D949B</color>
+    <!-- Relay Home Screen widgets, dark. -->
+    <color name="relay_home_bg">#1C1C1E</color>
+    <color name="relay_home_text">#FFFFFF</color>
+    <color name="relay_home_secondary">#8D949B</color>
+    <color name="relay_home_track">#3A3A3C</color>
+    <color name="relay_home_button">#2C2C2E</color>
 </resources>

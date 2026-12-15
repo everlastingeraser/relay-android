@@ -797,7 +797,14 @@ public class RelayHubPanel extends FrameLayout implements RelayHub.Listener {
      * full screen, a URL, a post, else the bot's chat.
      */
     static void openWidgetLink(final BaseFragment from, final int account, HubWidget w, long delayMs) {
-        HubLink link = w.link;
+        openLink(from, account, w.bot, w.link, delayMs);
+    }
+
+    /**
+     * Opens what a card links to (a Hub widget, a Home Screen widget's tap): an app full screen, a URL, a post, else
+     * the bot's chat, {@code delayMs} after now.
+     */
+    public static void openLink(final BaseFragment from, final int account, String bot, HubLink link, long delayMs) {
         String kind = link != null ? link.kind : "chat";
         switch (kind) {
             case "app": {
@@ -822,7 +829,7 @@ public class RelayHubPanel extends FrameLayout implements RelayHub.Listener {
                 return;
             }
             default:
-                openWidgetChat(account, w.bot, delayMs);
+                openWidgetChat(account, bot, delayMs);
         }
     }
 
