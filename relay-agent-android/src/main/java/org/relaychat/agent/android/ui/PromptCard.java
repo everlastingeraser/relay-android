@@ -126,7 +126,7 @@ public final class PromptCard extends LinearLayout {
         for (int i = 0; i < ids.length; i++) {
             final String id = ids[i];
             boolean primary = i == ids.length - 1;
-            TextView b = ConsentCard.button(context, theme, labels[i], primary, new OnClickListener() {
+            TextView b = CardButton.make(context, theme, labels[i], primary, new OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     press(id);

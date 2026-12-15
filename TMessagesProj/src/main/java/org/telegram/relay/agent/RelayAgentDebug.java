@@ -39,7 +39,7 @@ import java.util.concurrent.Callable;
  * {@code input mode=auto|synthetic|native} (the tap strategy, for the pointer-probe table), {@code screen-rect} (the
  * top page's WebView on screen, for real taps), {@code renderer} (which WebViews share a renderer), {@code trust} (the
  * prelude's report on the top page); phase 2: {@code ui} (bar, cover, sheets, menus, the sign-in dialog, with rects
- * for real taps), {@code eval-once}, {@code eval-site}, {@code eval-deny}, {@code hold-menu which=allow|stop},
+ * for real taps), {@code eval-once}, {@code eval-site}, {@code eval-deny}, {@code hold-menu which=stop},
  * {@code http-auth user= password= | cancel=1}, {@code person-request}, {@code ws-reconnect fresh=1}, {@code live};
  * phase 3: {@code context} (the browsing context: visits, kept pages, app, what each DM was told, the next descriptor),
  * {@code clear-history}, {@code select text=}, {@code app-used id= name= bot= open=}, {@code composer} (the open chat's
@@ -680,7 +680,7 @@ public final class RelayAgentDebug {
             case "eval-deny":
                 return answerEval(c, AgentHost.EvalAnswer.DENY, out);
             case "hold-menu": {
-                // Opens a touch-and-hold menu as the gesture would (which=allow|stop); the suites use a real long press.
+                // Opens the dock's touch-and-hold menu as the gesture would (which=stop); the suites use a real long press.
                 final String which = intent.getStringExtra("which") != null ? intent.getStringExtra("which") : "allow";
                 Boolean opened = RelayMain.call(new Callable<Boolean>() {
                     @Override

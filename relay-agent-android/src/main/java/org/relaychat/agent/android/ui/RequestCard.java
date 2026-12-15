@@ -100,20 +100,20 @@ public final class RequestCard extends LinearLayout {
 
         buttons = new LinearLayout(context);
         buttons.setOrientation(HORIZONTAL);
-        stop = ConsentCard.button(context, theme, "Stop", false, new OnClickListener() {
+        stop = CardButton.make(context, theme, "Stop", false, new OnClickListener() {
             @Override
             public void onClick(View v) {
                 listener.onStop();
             }
         });
         stop.setTextColor(theme.destructive);
-        cant = ConsentCard.button(context, theme, "I can't", false, new OnClickListener() {
+        cant = CardButton.make(context, theme, "I can't", false, new OnClickListener() {
             @Override
             public void onClick(View v) {
                 listener.onCantDo();
             }
         });
-        done = ConsentCard.button(context, theme, "Done", true, new OnClickListener() {
+        done = CardButton.make(context, theme, "Done", true, new OnClickListener() {
             @Override
             public void onClick(View v) {
                 listener.onDone();

@@ -15,7 +15,6 @@ import com.google.gson.JsonObject;
 
 import org.relaychat.agent.android.ui.AgentBar;
 import org.relaychat.agent.android.ui.AgentCover;
-import org.relaychat.agent.android.ui.ConsentCard;
 import org.relaychat.agent.android.ui.EvalCard;
 import org.relaychat.agent.android.ui.HoldMenu;
 import org.relaychat.agent.android.ui.SheetTheme;
@@ -35,7 +34,8 @@ import java.util.concurrent.Callable;
  * The session's views in Relay (iOS RelayAgentSheetController + the bar + the cover):
  *
  * <ul>
- *   <li>the permission and code cards in a Telegram {@link BottomSheet} (its own Dialog window, so it sits over a
+ *   <li>the permission question as Telegram's alert ({@link RelayConsentAlert}, docs/relay-consent-alert.md);</li>
+ *   <li>the code sheet in a Telegram {@link BottomSheet} (its own Dialog window, so it sits over a
  *       dialog-hosted browser too; shown with its own show(), never BaseFragment.showDialog, §8.5). The answer reaches
  *       the session only once the sheet's window has gone, so a browser opened right after is not hosted in a dialog
  *       because a sheet was still on top (§8.5);</li>
@@ -93,7 +93,7 @@ final class RelayAgentUi implements AgentHost.Ui {
                 Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground), Theme.getColor(Theme.key_actionBarDefaultSubmenuItem));
     }
 
-    // MARK: Sheets (permission, code)
+    // MARK: The code sheet
 
     /** One card in a BottomSheet: answered once (a button, the debug remote, a cancel, the deadline, a dismiss). */
     private abstract class Sheet<A> {
@@ -219,59 +219,10 @@ final class RelayAgentUi implements AgentHost.Ui {
         }, 250);
     }
 
-    private final class ConsentSheet extends Sheet<AgentHost.ConsentAnswer> implements AgentHost.ConsentPrompt {
-        final AgentHost.ConsentListener listener;
-
-        ConsentSheet(AgentHost.ConsentListener listener) {
-            this.listener = listener;
-        }
-
-        @Override
-        void report(AgentHost.ConsentAnswer answer) {
-            listener.onAnswer(answer);
-        }
-
-        @Override
-        AgentHost.ConsentAnswer dismissAnswer() {
-            return AgentHost.ConsentAnswer.DENY;
-        }
-
-        @Override
-        public void answer(AgentHost.ConsentAnswer answer) {
-            answerWith(answer);
-        }
-
-        @Override
-        public String debugText() {
-            return card instanceof ConsentCard ? ((ConsentCard) card).debugText() : "";
-        }
-    }
-
+    /** The permission question: Telegram's alert, one at a time for every account (docs/relay-consent-alert.md). */
     @Override
-    public AgentHost.ConsentPrompt askConsent(final String botName, final String detail, AgentHost.ConsentListener listener) {
-        return askConsent(botName, detail, AgentLanguage.EN, listener);
-    }
-
-    /** The permission sheet in the conversation's language (docs/relay-browser-v2.md, D1). */
-    @Override
-    public AgentHost.ConsentPrompt askConsent(final String botName, final String detail, final AgentLanguage language, AgentHost.ConsentListener listener) {
-        final ConsentSheet prompt = new ConsentSheet(listener);
-        Boolean shown = RelayMain.call(new Callable<Boolean>() {
-            @Override
-            public Boolean call() {
-                Activity activity = activity();
-                if (activity == null) return false;
-                ConsentCard card = new ConsentCard(activity, theme(), botName, detail, new AgentStrings(language), new ConsentCard.Listener() {
-                    @Override
-                    public void onAnswer(int answer) {
-                        prompt.answer(answer == ConsentCard.ALLOW ? AgentHost.ConsentAnswer.ALLOW
-                                : answer == ConsentCard.ALWAYS ? AgentHost.ConsentAnswer.ALWAYS : AgentHost.ConsentAnswer.DENY);
-                    }
-                });
-                return prompt.show(activity, card);
-            }
-        }, Boolean.FALSE);
-        return shown != null && shown ? prompt : null;
+    public AgentHost.ConsentPrompt askConsent(String botName, String host, AgentLanguage language, AgentHost.ConsentListener listener) {
+        return RelayConsentAlert.ask(account, botName, host, language, listener);
     }
 
     private final class EvalSheet extends Sheet<AgentHost.EvalAnswer> implements AgentHost.EvalPrompt {
@@ -373,99 +324,6 @@ final class RelayAgentUi implements AgentHost.Ui {
                 }
             });
         }
-    }
-
-    private final class ConsentCardPrompt extends CardPrompt<AgentHost.ConsentAnswer> implements AgentHost.ConsentPrompt {
-        final AgentHost.ConsentListener listener;
-        final AgentStrings strings;
-
-        ConsentCardPrompt(AgentHost.ConsentListener listener, AgentStrings strings) {
-            this.listener = listener;
-            this.strings = strings;
-        }
-
-        @Override
-        void report(AgentHost.ConsentAnswer answer) {
-            listener.onAnswer(answer);
-        }
-
-        @Override
-        public void answer(AgentHost.ConsentAnswer answer) {
-            answerWith(answer);
-        }
-
-        @Override
-        public String debugText() {
-            return card != null ? card.view.debugText() : "";
-        }
-
-        /** The hosts waiting on this card (parallel tasks: commands of several tasks of one bot). */
-        final java.util.LinkedHashSet<String> hosts = new java.util.LinkedHashSet<String>();
-
-        @Override
-        public void addHost(final String host) {
-            RelayMain.post(new Runnable() {
-                @Override
-                public void run() {
-                    if (host == null || host.isEmpty() || !hosts.add(host) || card == null) return;
-                    card.view.setSubtitle(strings.wantsToOpen(new java.util.ArrayList<String>(hosts)));
-                }
-            });
-        }
-    }
-
-    @Override
-    public AgentHost.ConsentPrompt askConsentCard(final String botName, final String host, final String detail, AgentHost.ConsentListener listener) {
-        return askConsentCard(botName, host, detail, AgentLanguage.EN, listener);
-    }
-
-    /** The permission card in the conversation's language (docs/relay-browser-v2.md, D1; iOS consentStrings). */
-    @Override
-    public AgentHost.ConsentPrompt askConsentCard(final String botName, final String host, final String detail, final AgentLanguage language,
-                                                  AgentHost.ConsentListener listener) {
-        final AgentStrings strings = new AgentStrings(language);
-        final ConsentCardPrompt prompt = new ConsentCardPrompt(listener, strings);
-        Boolean shown = RelayMain.call(new Callable<Boolean>() {
-            @Override
-            public Boolean call() {
-                Activity activity = activity();
-                if (activity == null) return false;
-                // Never over the person's screen as a sheet, never taking the keyboard (§5.5).
-                org.relaychat.agent.android.ui.PromptCard view = new org.relaychat.agent.android.ui.PromptCard(activity, theme(), "permission",
-                        strings.wantsBrowser(botName), host != null && !host.isEmpty() ? strings.wantsToOpen(java.util.Collections.singletonList(host))
-                                : (language == AgentLanguage.RU ? strings.consentCardDetail() : "It wants to open pages for you"),
-                        // Behind More: the sheet's text with its touch-and-hold hint (Always Allow is still a touch and hold).
-                        detail + "\n\n" + strings.consentHint(), null, new String[]{"deny", "allow"}, new String[]{strings.dontAllow(), strings.allow()});
-                view.setMoreTitles(strings.more(), language == AgentLanguage.RU ? strings.collapse() : "Less");
-                final RelayAgentPresence.Card card = new RelayAgentPresence.Card(account, view, "permission", botName, host);
-                prompt.card = card;
-                if (host != null && !host.isEmpty()) prompt.hosts.add(host);
-                view.setListener(new org.relaychat.agent.android.ui.PromptCard.Listener() {
-                    @Override
-                    public void onButton(String id) {
-                        prompt.answer("allow".equals(id) ? AgentHost.ConsentAnswer.ALLOW : AgentHost.ConsentAnswer.DENY);
-                    }
-
-                    @Override
-                    public void onHold(String id, View anchor) {
-                        HoldMenu.show(anchor, theme(), strings.alwaysAllow(botName), false, new Runnable() {
-                            @Override
-                            public void run() {
-                                prompt.answer(AgentHost.ConsentAnswer.ALWAYS);
-                            }
-                        });
-                    }
-
-                    @Override
-                    public void onPutAway() {
-                        RelayAgentPresence.putAway(card);
-                    }
-                });
-                RelayAgentPresence.enqueue(card);
-                return true;
-            }
-        }, Boolean.FALSE);
-        return shown != null && shown ? prompt : null;
     }
 
     private final class EvalCardPrompt extends CardPrompt<AgentHost.EvalAnswer> implements AgentHost.EvalPrompt {
@@ -1037,12 +895,7 @@ final class RelayAgentUi implements AgentHost.Ui {
         Sheet<?> s = sheet;
         if (s != null && s.card != null) {
             JsonObject rects = new JsonObject();
-            if (s.card instanceof ConsentCard) {
-                Rect allow = ((ConsentCard) s.card).allowRect();
-                Rect deny = ((ConsentCard) s.card).denyRect();
-                if (allow != null) rects.add("allow", rect(allow));
-                if (deny != null) rects.add("deny", rect(deny));
-            } else if (s.card instanceof EvalCard) {
+            if (s.card instanceof EvalCard) {
                 for (String name : new String[]{"deny", "once", "site"}) {
                     Rect r = ((EvalCard) s.card).buttonRect(name);
                     if (r != null) rects.add(name, rect(r));
@@ -1055,6 +908,7 @@ final class RelayAgentUi implements AgentHost.Ui {
             Rect card = HoldMenu.screenRect(s.card);
             if (card != null) out.add("sheetCard", rect(card));
         }
+        RelayConsentAlert.debugState(out);
         HoldMenu menu = HoldMenu.current();
         if (menu != null) {
             JsonObject m = new JsonObject();
@@ -1086,16 +940,12 @@ final class RelayAgentUi implements AgentHost.Ui {
         return o;
     }
 
-    /** Opens a touch-and-hold menu as the person's gesture would (debug remote; real tests use a real long press). */
+    /**
+     * Opens a touch-and-hold menu as the person's gesture would (debug remote; real tests use a real long press): the
+     * dock's Stop menu. The permission question has no menu any more (Always Allow is a button of its alert).
+     */
     boolean openHoldMenu(final String which) {
-        if ("allow".equals(which)) {
-            Sheet<?> s = sheet;
-            if (s != null && s.card instanceof ConsentCard) {
-                ((ConsentCard) s.card).showAlwaysMenu();
-                return true;
-            }
-            return false;
-        }
+        if ("allow".equals(which)) return false;
         AgentBar b = bar;
         if (b != null && b.getParent() != null) {
             b.showStopMenu();

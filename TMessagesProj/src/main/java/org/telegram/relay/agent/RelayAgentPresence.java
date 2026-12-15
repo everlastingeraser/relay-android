@@ -169,27 +169,20 @@ final class RelayAgentPresence {
         }
         RelayAgentNotifications.cancelEvalWaiting();
         RelayAgentNotifications.cancelConsentWaiting();
+        // A permission question that could not be shown while the activity was away comes up now.
+        RelayConsentAlert.resumed();
         refresh();
     }
 
-    /** LaunchActivity.onPause: a code card still waiting gets its notification (§5.6). */
+    /** LaunchActivity.onPause: a code card or a permission question still waiting gets its notification (§5.6). */
     static void onPause() {
         Card c = shownCard;
         if (c == null) for (Card q : QUEUE) if ("code".equals(q.kind)) c = q;
         if (c != null && "code".equals(c.kind)) RelayAgentNotifications.evalWaiting(c.account, c.bot, c.host);
-        // iOS review #6: a permission card waits while the person leaves Relay (before any page, no pill and no service
-        // notification exist): a notification asks, its tap brings Relay back with the card, so the command does not
-        // run into its deadline unseen.
-        Card p = waitingPermission();
-        if (p != null) RelayAgentNotifications.consentWaiting(p.account, p.bot, p.host);
-    }
-
-    /** A permission card not answered yet (shown, queued or put away), or null. */
-    private static Card waitingPermission() {
-        if (shownCard != null && "permission".equals(shownCard.kind) && !shownCard.answered) return shownCard;
-        for (Card q : QUEUE) if ("permission".equals(q.kind) && !q.answered) return q;
-        for (Card q : PUT_AWAY) if ("permission".equals(q.kind) && !q.answered) return q;
-        return null;
+        // iOS review #6: a permission question waits while the person leaves Relay (before any page, no pill and no
+        // service notification exist): a notification asks, its tap brings Relay back with the alert, so the command
+        // does not run into its deadline unseen.
+        RelayConsentAlert.paused();
     }
 
     // MARK: The pill
@@ -747,7 +740,6 @@ final class RelayAgentPresence {
         QUEUE.add(c);
         if (shownCard == null) showNextCard();
         if (ApplicationLoader.mainInterfacePaused && "code".equals(c.kind)) RelayAgentNotifications.evalWaiting(c.account, c.bot, c.host);
-        if (ApplicationLoader.mainInterfacePaused && "permission".equals(c.kind)) RelayAgentNotifications.consentWaiting(c.account, c.bot, c.host);
     }
 
     private static void showNextCard() {
@@ -808,9 +800,6 @@ final class RelayAgentPresence {
             showNextCard();
         }
         if ("code".equals(c.kind)) RelayAgentNotifications.cancelEvalWaiting();
-        if ("permission".equals(c.kind) && waitingPermission() == null) RelayAgentNotifications.cancelConsentWaiting();
-        HoldMenu m = HoldMenu.current();
-        if (m != null && (m.title().startsWith("Always Allow") || m.title().startsWith("Всегда разрешать"))) m.dismiss();
         refresh();
     }
 

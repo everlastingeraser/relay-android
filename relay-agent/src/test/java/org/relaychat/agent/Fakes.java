@@ -297,15 +297,23 @@ final class Fakes {
         final AtomicInteger asked = new AtomicInteger();
         volatile String lastBar = "";
 
-        /** Browser v2: the language and text the last question was asked in. */
+        /** Browser v2: the language the last question was asked in; the permission question's bot and site. */
         volatile org.relaychat.agent.browserkit.AgentLanguage askedLanguage;
-        volatile String askedDetail;
+        volatile String askedBot;
+        volatile String askedHost;
 
-        @Override
-        public AgentHost.ConsentPrompt askConsent(String botName, String detail, org.relaychat.agent.browserkit.AgentLanguage language, AgentHost.ConsentListener listener) {
-            askedLanguage = language;
-            askedDetail = detail;
-            return askConsent(botName, detail, listener);
+        /**
+         * The permission alert as Relay shows it (docs/relay-consent-alert.md): when set, the questions go through this
+         * queue (one on screen at a time) and {@link #answer} is not used; the test answers with the presenter's alert.
+         */
+        volatile org.relaychat.agent.session.ConsentAlerts alerts;
+        volatile AlertPresenter presenter;
+
+        /** Switches to the alert queue with a presenter on a main thread of its own. */
+        AlertPresenter useAlerts() {
+            presenter = new AlertPresenter();
+            alerts = new org.relaychat.agent.session.ConsentAlerts(presenter.main, presenter);
+            return presenter;
         }
 
         @Override
@@ -316,8 +324,13 @@ final class Fakes {
         }
 
         @Override
-        public AgentHost.ConsentPrompt askConsent(String botName, String detail, final AgentHost.ConsentListener listener) {
+        public AgentHost.ConsentPrompt askConsent(final String botName, String host, org.relaychat.agent.browserkit.AgentLanguage language, final AgentHost.ConsentListener listener) {
+            askedLanguage = language;
+            askedBot = botName;
+            askedHost = host;
             asked.incrementAndGet();
+            org.relaychat.agent.session.ConsentAlerts q = alerts;
+            if (q != null) return q.ask(0, botName, host, language, listener);
             final AgentHost.ConsentPrompt prompt = new AgentHost.ConsentPrompt() {
                 boolean done;
 
@@ -331,7 +344,7 @@ final class Fakes {
 
                 @Override
                 public String debugText() {
-                    return "Let " + botName + " use your browser?";
+                    return "Allow Browser Access? | " + botName + " | [Allow] [Always Allow] [Cancel]";
                 }
             };
             final AgentHost.ConsentAnswer a = answer;
@@ -399,7 +412,6 @@ final class Fakes {
         volatile AgentHost.RequestCard card;
         volatile AgentHost.BrowserPage cardPage;
         volatile AgentHost.RequestActions requestActions;
-        final AtomicInteger cardsAsked = new AtomicInteger();
 
         @Override
         public void presence(AgentHost.Presence p, AgentHost.PresenceActions actions) {
@@ -415,13 +427,79 @@ final class Fakes {
             requestActions = actions;
         }
 
-        @Override
-        public AgentHost.ConsentPrompt askConsentCard(String botName, String host, String detail, AgentHost.ConsentListener listener) {
-            cardsAsked.incrementAndGet();
-            return askConsent(botName, detail, listener);
-        }
         @Override public void removeBar() { lastBar = ""; barPage = null; }
         @Override public void setCover(AgentHost.BrowserPage page, boolean up, String botName) { cover = up; coverPage = page; coverChanges.incrementAndGet(); }
+    }
+
+    /**
+     * The host's alert as the tests see it: what is on screen, every text it showed, and how many closed. Its main
+     * thread is a single thread, as Android's; {@code closeDelayMs} keeps a closing alert's window for that long.
+     */
+    static final class AlertPresenter implements org.relaychat.agent.session.ConsentAlerts.Presenter {
+        final java.util.concurrent.ScheduledExecutorService main = java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+        volatile org.relaychat.agent.session.ConsentAlerts.Alert onScreen;
+        final List<String> shownBots = Collections.synchronizedList(new ArrayList<String>());
+        final List<String> texts = Collections.synchronizedList(new ArrayList<String>());
+        final AtomicInteger closes = new AtomicInteger();
+        /** How many alerts were on screen at once, at most. */
+        final AtomicInteger maxOnScreen = new AtomicInteger();
+        volatile boolean canPresent = true;
+        volatile boolean tablet;
+        volatile boolean cloud;
+        volatile long closeDelayMs;
+
+        @Override
+        public boolean present(org.relaychat.agent.session.ConsentAlerts.Alert alert) {
+            if (!canPresent) return false;
+            maxOnScreen.set(Math.max(maxOnScreen.get(), onScreen == null ? 1 : 2));
+            onScreen = alert;
+            shownBots.add(alert.botName);
+            texts.add(alert.text());
+            return true;
+        }
+
+        @Override
+        public void update(org.relaychat.agent.session.ConsentAlerts.Alert alert) {
+            texts.add(alert.text());
+        }
+
+        @Override
+        public void close(org.relaychat.agent.session.ConsentAlerts.Alert alert, Runnable closed) {
+            closes.incrementAndGet();
+            if (closeDelayMs <= 0) {
+                if (onScreen == alert) onScreen = null;
+                closed.run();
+                return;
+            }
+            main.schedule(() -> {
+                if (onScreen == alert) onScreen = null;
+                closed.run();
+            }, closeDelayMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+        }
+
+        @Override
+        public boolean tablet() {
+            return tablet;
+        }
+
+        @Override
+        public boolean cloudContinues(int account, List<String> sites) {
+            return cloud;
+        }
+
+        /** The person taps a button of the alert on screen (as the dialog's listener does, on main). */
+        boolean tap(final AgentHost.ConsentAnswer answer) {
+            final org.relaychat.agent.session.ConsentAlerts.Alert a = onScreen;
+            if (a == null) return false;
+            main.execute(() -> a.choose(answer));
+            return true;
+        }
+
+        String lastText() {
+            synchronized (texts) {
+                return texts.isEmpty() ? "" : texts.get(texts.size() - 1);
+            }
+        }
     }
 
     static final class App implements AgentHost.AppState {

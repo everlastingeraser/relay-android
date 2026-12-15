@@ -85,35 +85,74 @@ public final class AgentStrings {
 
     // Permission and code questions
 
-    public String consentTitle(String bot) { return t("Разрешить " + bot + " пользоваться вашим браузером?", "Let " + bot + " use your browser?"); }
-    public String wantsBrowser(String bot) { return t(bot + " хочет пользоваться вашим браузером", bot + " wants to use your browser"); }
-    public String consentDetail() {
-        return t("Он будет открывать страницы, читать их, нажимать и вводить текст в браузере Relay. То, что вы вводите в поля паролей, он не видит. Вы можете взять страницу на себя или остановить его в любой момент.",
-                "It will open pages, read them and tap and type on them in Relay's browser. Its page reads leave out what you type into password fields. You can take the page over or stop it at any time.");
-    }
-    public String consentCardDetail() {
-        return t("Он работает в фоне на своей странице, пока она открыта; коснитесь его значка, чтобы смотреть или взять управление. То, что вы вводите в поля паролей, он не видит.",
-                "It works in the background in its own page, while it has a page open; tap its chip to watch or take over. Its page reads leave out what you type into password fields.");
-    }
-    public String wantsToOpen(List<String> sites) {
-        if (sites == null || sites.isEmpty()) return "";
-        String list;
-        if (sites.size() == 1) {
-            list = sites.get(0);
+    /**
+     * The permission question is Telegram's alert (docs/relay-consent-alert.md, BROW-050; iOS {@code consentAlertTitle}):
+     * Telegram's title form («Разрешить отправку сообщений?»).
+     */
+    public String consentAlertTitle() { return t("Разрешить доступ к браузеру?", "Allow Browser Access?"); }
+
+    /**
+     * The alert's text with the bot's name in Telegram's bold markers ({@code **bot**}; the host turns them into bold with
+     * {@code AndroidUtilities.replaceTags}): who asks, the sites its waiting commands open (none: what it does), where
+     * ({@code tablet}: this tablet, else this phone), the password promise, the strip, and {@code cloud}: the cloud
+     * browser may continue the task. The same words as iOS (its device word aside).
+     */
+    public String consentAlertText(String bot, List<String> sites, boolean tablet, boolean cloud) {
+        String name = "**" + markdownSafe(bot) + "**";
+        String where = tablet ? t("на этом планшете", "on this tablet") : t("на этом телефоне", "on this phone");
+        String text;
+        if (sites == null || sites.isEmpty()) {
+            text = t(name + " хочет пользоваться браузером Relay " + where + ": открывать и читать страницы, нажимать и вводить текст.",
+                    name + " wants to use Relay's browser " + where + ": open and read pages, tap and type.");
         } else {
-            StringBuilder b = new StringBuilder();
-            for (int i = 0; i < sites.size() - 1; i++) {
-                if (i > 0) b.append(", ");
-                b.append(sites.get(i));
-            }
-            list = b + t(" и ", " and ") + sites.get(sites.size() - 1);
+            java.util.ArrayList<String> safe = new java.util.ArrayList<String>();
+            for (String site : sites) safe.add(markdownSafe(site));
+            String list = list(safe);
+            text = t(name + " хочет открыть " + list + " в браузере Relay " + where + ": читать страницы, нажимать и вводить текст.",
+                    name + " wants to open " + list + " in Relay's browser " + where + ": read pages, tap and type.");
         }
-        return t("Он хочет открыть " + list + ".", "It wants to open " + list + ".");
+        // The agent's state is the strip at the top (BROW-060: the bar, not the island).
+        text += " " + t("То, что вы вводите в поля паролей, он не видит. Коснитесь полоски вверху экрана, чтобы смотреть или взять управление.",
+                "It doesn't see what you type in password fields. Tap the bar at the top of the screen to watch or take over.");
+        if (cloud) {
+            text += " " + t("Если вы выйдете из Relay, он сможет продолжить в облачном браузере.", "If you leave Relay, it can go on in the cloud browser.");
+        }
+        return text;
     }
-    public String consentHint() { return t("Удерживайте «Разрешить», чтобы разрешить этому боту всегда.", "Touch and hold Allow to always allow this bot."); }
+
+    /** A name or site inside the alert's text: Telegram's markers ({@code **} bold, {@code [} a link) are dropped. */
+    static String markdownSafe(String text) {
+        if (text == null) return "";
+        StringBuilder b = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c != '*' && c != '[' && c != ']') b.append(c);
+        }
+        return b.toString();
+    }
+
+    /** The alert's text as the person reads it (the bold markers gone): debug state and tests. */
+    public static String plain(String markedText) {
+        return markedText == null ? "" : markedText.replace("**", "");
+    }
+
+    /** «a, b и c» / "a, b and c". */
+    public String list(List<String> items) {
+        if (items == null || items.isEmpty()) return "";
+        if (items.size() == 1) return items.get(0);
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < items.size() - 1; i++) {
+            if (i > 0) b.append(", ");
+            b.append(items.get(i));
+        }
+        return b + t(" и ", " and ") + items.get(items.size() - 1);
+    }
+
+    /** The alert's buttons: Allow (the default), Always Allow, Cancel (deny; as a tap outside or Back). */
     public String allow() { return t("Разрешить", "Allow"); }
+    public String alwaysAllow() { return t("Разрешить всегда", "Always Allow"); }
+    /** The code card's no. */
     public String dontAllow() { return t("Не разрешать", "Don't Allow"); }
-    public String alwaysAllow(String bot) { return t("Всегда разрешать " + bot, "Always Allow " + bot); }
     public String evalTitle(String bot) { return t("Разрешить " + bot + " выполнить код на этой странице?", "Let " + bot + " run code on this page?"); }
     public String withSiteScripts() { return t(" · с доступом к скриптам сайта", " · with access to the site's own scripts"); }
     public String botSays() { return t("Бот говорит: ", "The bot says: "); }

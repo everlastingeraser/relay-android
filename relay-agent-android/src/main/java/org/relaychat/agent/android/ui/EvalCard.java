@@ -147,9 +147,9 @@ public final class EvalCard extends LinearLayout {
         wp.bottomMargin = SheetTheme.dp(context, 8);
         addView(warning, wp);
 
-        deny = ConsentCard.button(context, theme, strings.dontAllow(), true, click(listener, DENY));
-        once = ConsentCard.button(context, theme, strings.runOnce(), false, click(listener, ONCE));
-        site = ConsentCard.button(context, theme, strings.allowOnSite(), false, click(listener, SITE));
+        deny = CardButton.make(context, theme, strings.dontAllow(), true, click(listener, DENY));
+        once = CardButton.make(context, theme, strings.runOnce(), false, click(listener, ONCE));
+        site = CardButton.make(context, theme, strings.allowOnSite(), false, click(listener, SITE));
         for (TextView b : new TextView[]{deny, once, site}) {
             LayoutParams bp = new LayoutParams(LayoutParams.MATCH_PARENT, SheetTheme.dp(context, 50));
             bp.topMargin = SheetTheme.dp(context, 8);

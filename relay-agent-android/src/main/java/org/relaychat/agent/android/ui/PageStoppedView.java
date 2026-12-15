@@ -51,7 +51,7 @@ public final class PageStoppedView extends FrameLayout {
             al.topMargin = SheetTheme.dp(context, 6);
             column.addView(address, al);
         }
-        reload = ConsentCard.button(context, theme, "Reload", true, new OnClickListener() {
+        reload = CardButton.make(context, theme, "Reload", true, new OnClickListener() {
             @Override
             public void onClick(View v) {
                 onReload.run();

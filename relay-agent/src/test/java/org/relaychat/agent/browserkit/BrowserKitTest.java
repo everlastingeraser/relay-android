@@ -122,7 +122,7 @@ public class BrowserKitTest {
                 Arrays.asList(ru.done(), ru.cant(), ru.stop(), ru.takeOver(), ru.resume(), ru.youHaveThePage(), ru.yourTurn(), ru.needsYou()));
         AgentStrings en = new AgentStrings(AgentLanguage.EN);
         assertEquals(Arrays.asList("Done", "I can't", "Stop"), Arrays.asList(en.done(), en.cant(), en.stop()));
-        assertEquals("Он хочет открыть a.ru, b.ru и c.ru.", ru.wantsToOpen(Arrays.asList("a.ru", "b.ru", "c.ru")));
+        assertEquals("a.ru, b.ru и c.ru", ru.list(Arrays.asList("a.ru", "b.ru", "c.ru")));
     }
 
     @Test
