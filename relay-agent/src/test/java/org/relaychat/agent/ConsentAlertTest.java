@@ -44,7 +44,7 @@ public class ConsentAlertTest {
     @Test
     public void russianOneSiteOnAPhone() {
         AgentStrings ru = new AgentStrings(AgentLanguage.RU);
-        assertEquals("Разрешить доступ к браузеру?", ru.consentAlertTitle());
+        assertEquals("Разрешить доступ к\u00A0браузеру?", ru.consentAlertTitle());
         assertEquals("**Agent Browser** хочет открыть dns-shop.ru в браузере Relay на этом телефоне: читать страницы, нажимать и вводить текст."
                         + " То, что вы вводите в поля паролей, он не видит. Коснитесь полоски вверху экрана, чтобы смотреть или взять управление.",
                 ru.consentAlertText("Agent Browser", Collections.singletonList("dns-shop.ru"), false, false));

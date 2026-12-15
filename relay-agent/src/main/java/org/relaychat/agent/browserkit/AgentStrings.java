@@ -89,7 +89,7 @@ public final class AgentStrings {
      * The permission question is Telegram's alert (docs/relay-consent-alert.md, BROW-050; iOS {@code consentAlertTitle}):
      * Telegram's title form («Разрешить отправку сообщений?»).
      */
-    public String consentAlertTitle() { return t("Разрешить доступ к браузеру?", "Allow Browser Access?"); }
+    public String consentAlertTitle() { return t("Разрешить доступ к\u00A0браузеру?", "Allow Browser Access?"); }
 
     /**
      * The alert's text with the bot's name in Telegram's bold markers ({@code **bot**}; the host turns them into bold with

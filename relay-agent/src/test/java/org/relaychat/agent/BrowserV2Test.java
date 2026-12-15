@@ -134,7 +134,7 @@ public class BrowserV2Test {
     @Test
     public void russianStringsForTheChipListAndSheets() {
         org.relaychat.agent.browserkit.AgentStrings ru = new org.relaychat.agent.browserkit.AgentStrings(AgentLanguage.RU);
-        assertEquals("Разрешить доступ к браузеру?", ru.consentAlertTitle());
+        assertEquals("Разрешить доступ к\u00A0браузеру?", ru.consentAlertTitle());
         assertEquals("Нужны вы: Введи код", ru.needsYou("Введи код"));
         assertEquals("Виталик спрашивает · dns-shop.ru", ru.asks("Виталик", "dns-shop.ru"));
         assertEquals("Остановить все задачи Виталик и забыть", ru.stopAllOf("Виталик"));
