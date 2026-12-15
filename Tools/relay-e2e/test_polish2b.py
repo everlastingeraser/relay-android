@@ -454,6 +454,8 @@ def write_language_pref(d, lang, chosen=True):
 
 
 def scenario_languages(d, check, channel_id, photo_dm, members_channel=None):
+    d.launch()  # the search scenario's Backs can leave the app; bring it to the front
+    wait_any_chat_list(d, timeout=15)
     scenario_language_settings(d, check)
     walk_english(d, check, "en", channel_id, photo_dm)
     # Settings › Language: Русский and back, live (Telegram's applyLanguage + reloadInterface).
