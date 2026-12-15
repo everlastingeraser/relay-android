@@ -126,7 +126,6 @@ public final class AgentSession implements PluginEvents.Listener {
     static final Set<String> SNAPSHOTS = new HashSet<String>(Arrays.asList("widget_snapshot", "app_snapshot", "chat_widget_snapshot",
             "relevance_explain", "relevance_snapshot", "app_log", "app_browse_debug"));
 
-    public static final String CONSENT_DETAIL = "It will open pages, read them and tap and type on them in Relay's browser. Its page reads leave out what you type into password fields. You can take the page over or stop it at any time.";
 
     private final PluginTransport transport;
     private final AgentHost.Screens screens;
@@ -1651,26 +1650,22 @@ public final class AgentSession implements PluginEvents.Listener {
 
     /**
      * Asks the person (blocking the runner) until they answer, the bot cancels, the task is stopped, or the deadline
-     * ({@code unanswered[0]}: nobody answered). Consent belongs to the bot: one card with a list of waiters (commands of
-     * any of its tasks, docs relay-agent-tasks.md "Prompts"); a waiter's cancel, Stop or deadline removes only that
-     * waiter, the card lives until the last waiter goes, one answer answers all. Offscreen: a card, never a sheet.
+     * ({@code unanswered[0]}: nobody answered). Consent belongs to the bot: one question with a list of waiters
+     * (commands of any of its tasks, docs relay-agent-tasks.md "Prompts"); a waiter's cancel, Stop or deadline removes
+     * only that waiter, the question lives until the last waiter goes, one answer answers all. The question is
+     * Telegram's alert (docs/relay-consent-alert.md, BROW-050), offscreen or not; the host shows one at a time.
      */
     private AgentHost.ConsentAnswer askConsent(final AgentCommand command, final Task t, boolean[] unanswered) {
         String url = command.string("url");
         String wantedHost = "";
         // The question in the language of the conversation that asked it (docs/relay-browser-v2.md, D1).
         final AgentStrings strings = t.strings();
-        String detail = strings.consentDetail();
         if (url != null) {
             String host = Executor.uriHost(url);
             if (host == null) host = Executor.uriHost("https://" + url);
-            if (host != null) {
-                detail = strings.wantsToOpen(java.util.Collections.singletonList(host)) + "\n\n" + detail;
-                wantedHost = host;
-            }
+            if (host != null) wantedHost = host;
         }
         final String host = wantedHost;
-        final String sheetDetail = detail;
         final ConsentGroup[] made = {null};
         final ConsentGroup group = onSession(new Callable<ConsentGroup>() {
             @Override
@@ -1699,9 +1694,7 @@ public final class AgentSession implements PluginEvents.Listener {
                     group.answered.countDown();
                 }
             };
-            final AgentHost.ConsentPrompt prompt = offscreen
-                    ? ui.askConsentCard(AgentText.clean(command.botName(), 60), host, strings.consentDetail(), strings.language, listener)
-                    : ui.askConsent(command.botName(), sheetDetail, strings.language, listener);
+            final AgentHost.ConsentPrompt prompt = ui.askConsent(AgentText.clean(command.botName(), 60), host, strings.language, listener);
             onSessionRun(new Runnable() {
                 @Override
                 public void run() {
@@ -1752,12 +1745,12 @@ public final class AgentSession implements PluginEvents.Listener {
                 group.tasksWaiting.remove(t);
                 group.waiters--;
                 if (!answered && group.waiters <= 0 && group.answer == null) {
-                    // The last waiter went (its deadline, cancel or Stop): the card goes, answered as Don't Allow.
+                    // The last waiter went (its deadline, cancel or Stop): the alert goes, answered as Cancel.
                     if (group.prompt != null) group.prompt.answer(AgentHost.ConsentAnswer.DENY);
                 }
                 if (group.waiters <= 0 && consents.get(group.bot) == group) consents.remove(group.bot);
                 if (answered && consents.get(group.bot) == group) {
-                    // Answered: later commands of the bot ask a new card, if they need one at all.
+                    // Answered: later commands of the bot ask a new question, if they need one at all.
                     consents.remove(group.bot);
                 }
                 note("consent " + (answered ? (group.answer != null ? group.answer.name().toLowerCase() : "?") : "left (" + why + ")") + " for " + command.botUsername + " (" + t.key + ")");
@@ -2382,8 +2375,9 @@ public final class AgentSession implements PluginEvents.Listener {
      * The debug remote's {@code sim}: drives the presence and the keep-awake without a bot (no plugin request is made):
      * {@code run} (the agent page at {@code url} becomes a bot's run, a command starts), {@code command} (another
      * command starts), {@code result} (the command's result), {@code hand-over} ({@code message}, {@code declinable},
-     * {@code ringTop}), {@code consent-card} and {@code eval-card} (the cards, answered by the person's taps; the
-     * answer is in the events). Done / I can't / Stop go through the normal paths. Not on the main thread.
+     * {@code ringTop}), {@code consent-card} (the permission alert) and {@code eval-card} (the code card), answered by
+     * the person's taps (the answer is in the events). Done / I can't / Stop go through the normal paths. Not on the
+     * main thread.
      */
     public String debugSimulate(final String what, final String botName, final String url, final String message, final boolean declinable, final Boolean ringTop) {
         if ("consent-card".equals(what) || "eval-card".equals(what)) {
@@ -2394,7 +2388,7 @@ public final class AgentSession implements PluginEvents.Listener {
                     final CountDownLatch latch = new CountDownLatch(1);
                     final String[] answer = {"none"};
                     if ("consent-card".equals(what)) {
-                        AgentHost.ConsentPrompt p = ui.askConsentCard(bot, url != null ? Executor.uriHost(url) : "shop.example", CONSENT_DETAIL, new AgentHost.ConsentListener() {
+                        AgentHost.ConsentPrompt p = ui.askConsent(bot, url != null ? Executor.uriHost(url) : "shop.example", AgentLanguage.EN, new AgentHost.ConsentListener() {
                             @Override
                             public void onAnswer(AgentHost.ConsentAnswer a) {
                                 answer[0] = a.name().toLowerCase();
@@ -2755,13 +2749,19 @@ public final class AgentSession implements PluginEvents.Listener {
 
     // MARK: Answers from outside the sheets (debug remote)
 
-    /** Answers the permission card up front as its buttons do; false when none is up. Any thread except the session's own wait. */
+    /** Answers the permission alert as its buttons do; false when none is asked. Any thread except the session's own wait. */
     public boolean answerConsent(final AgentHost.ConsentAnswer answer) {
         AgentHost.ConsentPrompt prompt = onSession(new Callable<AgentHost.ConsentPrompt>() {
             @Override
             public AgentHost.ConsentPrompt call() {
-                for (ConsentGroup g : consents.values()) if (g.prompt != null && g.answer == null) return g.prompt;
-                return simConsent;
+                // The alert on screen, else the oldest question waiting.
+                AgentHost.ConsentPrompt first = null;
+                for (ConsentGroup g : consents.values()) {
+                    if (g.prompt == null || g.answer != null) continue;
+                    if (g.prompt.shown()) return g.prompt;
+                    if (first == null) first = g.prompt;
+                }
+                return first != null ? first : simConsent;
             }
         });
         if (prompt == null) {
@@ -2821,8 +2821,10 @@ public final class AgentSession implements PluginEvents.Listener {
                 s.addProperty("runningAction", front != null && front.running != null ? front.running.action : "");
                 s.addProperty("queued", front != null ? front.queue.size() : 0);
                 AgentHost.ConsentPrompt cp = simConsent;
-                for (ConsentGroup g : consents.values()) if (g.prompt != null && g.answer == null) cp = g.prompt;
+                for (ConsentGroup g : consents.values()) if (g.prompt != null && g.answer == null && (cp == null || !cp.shown())) cp = g.prompt;
                 s.addProperty("consentVisible", cp != null);
+                // The alert on screen (docs/relay-consent-alert.md): a question may wait while another bot's is up.
+                s.addProperty("consentAlertShown", cp != null && cp.shown());
                 if (cp != null) s.addProperty("consentPrompt", cp.debugText());
                 s.addProperty("consentCards", consents.size());
                 AgentHost.EvalPrompt ep = evalPrompt != null ? evalPrompt : simEval;
@@ -3940,7 +3942,7 @@ public final class AgentSession implements PluginEvents.Listener {
                     }
                     if (answer == AgentHost.ConsentAnswer.DENY) {
                         if (unanswered[0]) {
-                            return AgentResult.failure("denied", "nobody answered the permission card on the person's phone before the command's deadline, so "
+                            return AgentResult.failure("denied", "nobody answered the permission question on the person's phone before the command's deadline, so "
                                     + command.botName() + " may not use their browser");
                         }
                         return AgentResult.failure("denied", "the person did not allow " + command.botName() + " to use their browser");

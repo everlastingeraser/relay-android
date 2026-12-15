@@ -158,19 +158,24 @@ public final class AgentHost {
         void onAnswer(ConsentAnswer answer);
     }
 
-    /** A permission prompt on screen. */
+    /** A permission question (the alert), on screen or waiting for its turn. */
     public interface ConsentPrompt {
-        /** Answers as the prompt's buttons do (the debug remote, a cancel, the deadline) and takes it away. */
+        /** Answers as the alert's buttons do (the debug remote, a cancel, the deadline, Stop) and takes it away. */
         void answer(ConsentAnswer answer);
 
-        /** The prompt's text (debug state). */
+        /** The alert's title, text and buttons (debug state). */
         String debugText();
 
         /**
-         * Parallel tasks: another task of the same bot waits on this card for {@code host}; the card names every site
-         * waiting ("It wants to open github.com and en.wikipedia.org"). Hosts that cannot update a card ignore it.
+         * Parallel tasks: another command of the same bot waits on this question for {@code host}; the alert's text names
+         * every site waiting ("… wants to open github.com and en.wikipedia.org …"). Hosts that cannot update it ignore it.
          */
         default void addHost(String host) {
+        }
+
+        /** Whether the alert is on screen now (false: it waits until the shown one closes). */
+        default boolean shown() {
+            return true;
         }
     }
 
@@ -538,26 +543,8 @@ public final class AgentHost {
         void stop();
     }
 
-    /** The session's views: the permission and code sheets, the agent bar and the cover (iOS {@code AgentSessionPresenting}). */
+    /** The session's views: the permission alert, the code card and sheet, the agent bar and the cover (iOS {@code AgentSessionPresenting}). */
     public interface Ui {
-        /**
-         * Offscreen (§5.5): the permission as a non-blocking card ({@code host}: the address the bot wants to open, or
-         * ""). Hosts without cards show the sheet.
-         */
-        default ConsentPrompt askConsentCard(String botName, String host, String detail, ConsentListener listener) {
-            return askConsent(botName, detail, listener);
-        }
-
-        /** The permission card in the conversation's language (docs/relay-browser-v2.md, D1). */
-        default ConsentPrompt askConsentCard(String botName, String host, String detail, AgentLanguage language, ConsentListener listener) {
-            return askConsentCard(botName, host, detail, listener);
-        }
-
-        /** The permission sheet in the conversation's language. */
-        default ConsentPrompt askConsent(String botName, String detail, AgentLanguage language, ConsentListener listener) {
-            return askConsent(botName, detail, listener);
-        }
-
         /** The code card in the language of the bot's purpose (else the task's). */
         default EvalPrompt askEvalCard(String botName, String origin, String purpose, String code, String world, AgentLanguage language, EvalListener listener) {
             return askEvalCard(botName, origin, purpose, code, world, listener);
@@ -581,8 +568,14 @@ public final class AgentHost {
         default void requestCard(BrowserPage page, RequestCard card, RequestActions actions) {
         }
 
-        /** Shows the prompt ("Let <bot> use your browser?"); null when nothing can be presented now (counts as no). */
-        ConsentPrompt askConsent(String botName, String detail, ConsentListener listener);
+        /**
+         * Asks whether {@code botName} may use the person's browser (docs/relay-consent-alert.md, BROW-050): Telegram's
+         * alert «Разрешить доступ к браузеру?» with Allow, Always Allow and Cancel, in {@code language} (the conversation
+         * that asked). {@code host}: the site the first command opens, or "" (later commands' sites come through
+         * {@link ConsentPrompt#addHost}). One alert is on screen at a time: the host shows a question asked while another
+         * is up once that one has closed. Null when this host can never ask (counts as no).
+         */
+        ConsentPrompt askConsent(String botName, String host, AgentLanguage language, ConsentListener listener);
 
         /**
          * Shows the code sheet ("Let <bot> run code on this page?"): the site ({@code origin}), the bot's purpose, the
