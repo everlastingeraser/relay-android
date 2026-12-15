@@ -154,8 +154,12 @@ public class RelayHubHint extends View implements RelayHub.Listener {
         if (!unseen || count <= 0 || !(title instanceof org.telegram.ui.ActionBar.SimpleTextView)) return;
         org.telegram.ui.ActionBar.SimpleTextView t = (org.telegram.ui.ActionBar.SimpleTextView) title;
         // After the title's text, on its middle line, in the unread counter's colour.
-        float x = t.getTextStartX() + t.getTextWidth() + dp(8);
-        float cy = (title.getTop() + title.getHeight() / 2f) - getTop();
+        // The title may sit in a container of the action bar: measure in window coordinates.
+        int[] at = new int[2], self = new int[2];
+        title.getLocationInWindow(at);
+        getLocationInWindow(self);
+        float x = at[0] - self[0] + t.getTextStartX() + t.getTextWidth() + dp(8);
+        float cy = at[1] - self[1] + title.getHeight() / 2f;
         dot.setColor(Theme.getColor(Theme.key_chats_unreadCounter));
         canvas.drawCircle(x, cy, dp(4), dot);
     }
