@@ -128,16 +128,22 @@ final class RelayConsentAlert implements ConsentAlerts.Presenter {
     }
 
     /**
-     * Telegram's vertical buttons come positive, negative, neutral; the spec stacks Allow, Always Allow, Cancel (iOS
-     * the same), so the neutral one moves up under Allow.
+     * Telegram-Android stacks vertical buttons with the positive one at the bottom (neutral, negative, positive from the
+     * top). The spec's order (Allow, Always Allow, Cancel) is kept from the bottom up, as Telegram anchors its default
+     * action there: Cancel, Always Allow, Allow from the top, Always Allow next to Allow.
      */
     private static void stackInSpecOrder(AlertDialog dialog) {
         ViewGroup layout = dialog.getButtonsLayout();
-        View neutral = dialog.getButton(Dialog.BUTTON_NEUTRAL);
-        if (!(layout instanceof LinearLayout) || neutral == null || layout.indexOfChild(neutral) <= 1) return;
-        ViewGroup.LayoutParams lp = neutral.getLayoutParams();
-        layout.removeView(neutral);
-        layout.addView(neutral, 1, lp);
+        if (!(layout instanceof LinearLayout)) return;
+        View[] order = {dialog.getButton(Dialog.BUTTON_NEGATIVE), dialog.getButton(Dialog.BUTTON_NEUTRAL), dialog.getButton(Dialog.BUTTON_POSITIVE)};
+        for (View v : order) if (v == null || v.getParent() != layout) return;
+        for (int i = 0; i < order.length; i++) {
+            View v = order[i];
+            ViewGroup.LayoutParams lp = v.getLayoutParams();
+            if (lp instanceof ViewGroup.MarginLayoutParams) ((ViewGroup.MarginLayoutParams) lp).topMargin = i == 0 ? 0 : AndroidUtilities.dp(6);
+            layout.removeView(v);
+            layout.addView(v, i, lp);
+        }
     }
 
     @Override
