@@ -39,7 +39,7 @@ public class RelayAgentProgressActivity extends UniversalFragment {
 
     /** The Settings row's title (the iOS row's words: the marker says the option is in beta). */
     public static String title() {
-        return russian() ? "Ход работы агентов (бета)" : "Agent progress (experimental)";
+        return russian() ? "Ход работы агентов (бета)" : "Agent progress (beta)";
     }
 
     /** The screen's own title, without the marker: «Ход работы агентов (эксперимент)» was cut in the action bar
