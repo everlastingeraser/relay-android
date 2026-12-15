@@ -12139,6 +12139,8 @@
     <string name="RelayAgentNoBot">No agent yet: start a chat with a bot first</string>
     <string name="RelayAgentContext">Context: %1$s</string>
     <string name="RelayAgentContextRemove">Remove</string>
+    <string name="RelayAgentMinimize">Minimize</string>
+    <string name="RelayAgentTab">Agent</string>
     <string name="RelayAgentAsk">Ask %1$s</string>
     <string name="RelayAgentPage">Agent</string>
     <string name="RelayAgentPageHeader">Who answers from any screen</string>

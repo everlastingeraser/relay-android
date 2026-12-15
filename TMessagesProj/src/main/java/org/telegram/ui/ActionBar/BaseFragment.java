@@ -1194,7 +1194,9 @@ public abstract class BaseFragment {
 
             @Override
             public void onBackPressed() {
-                if (actionBarLayout[0] == null || actionBarLayout[0].getFragmentStack().size() <= 1) {
+                if (params != null && params.relayOnRootBack != null && actionBarLayout[0] != null && actionBarLayout[0].getFragmentStack().size() <= 1) {
+                    params.relayOnRootBack.run();
+                } else if (actionBarLayout[0] == null || actionBarLayout[0].getFragmentStack().size() <= 1) {
                     super.onBackPressed();
                 } else {
                     actionBarLayout[0].onBackPressed();
@@ -1628,6 +1630,8 @@ public abstract class BaseFragment {
         public Runnable onOpenAnimationFinished;
         public Runnable onPreFinished;
         public boolean occupyNavigationBar;
+        /** Relay: Back at the sheet's root runs this instead of closing (the agent's sheet minimizes, as mini apps do). */
+        public Runnable relayOnRootBack;
     }
 
     public EdgeToEdgeSupportMode getEdgeToEdgeSupportMode() {

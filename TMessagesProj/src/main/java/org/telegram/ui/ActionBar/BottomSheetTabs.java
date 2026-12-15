@@ -106,6 +106,12 @@ public class BottomSheetTabs extends FrameLayout {
                 ((ChatActivity) lastFragment).getChatActivityEnterView().hidePopup(true, false);
             }
         }
+        if (tab.relayRestore != null) {
+            // Relay agent control: the agent's chat sheet, minimized like a mini app; it comes back on the same topic.
+            removeTab(tab, false);
+            tab.relayRestore.run();
+            return;
+        }
         if (tab.articleViewer != null) {
             org.telegram.relay.agent.RelayAgentHooks.onBrowserRestored(tab.articleViewer); // Relay
             BaseFragment fragment = actionBarLayout.getSheetFragment();
@@ -770,6 +776,8 @@ public class BottomSheetTabs extends FrameLayout {
             this.tabIsDark = AndroidUtilities.computePerceivedBrightness(tabColor) < .721f;
             if (tab.isArticle()) {
                 iconDrawable = view.getContext().getResources().getDrawable(R.drawable.msg_instant).mutate();
+            } else if (tab.relayRestore != null && tab.favicon == null) {
+                iconDrawable = view.getContext().getResources().getDrawable(R.drawable.msg_bot).mutate(); // Relay agent
             }
             progress = tab.articleProgress;
 
@@ -989,6 +997,8 @@ public class BottomSheetTabs extends FrameLayout {
 
         public float articleProgress;
         public ArticleViewer articleViewer;
+        /** Relay agent control: a minimized chat sheet (the agent's conversation); opening the tab runs it. */
+        public Runnable relayRestore;
 
         public BotSensors sensors;
 
@@ -1018,6 +1028,9 @@ public class BottomSheetTabs extends FrameLayout {
         }
 
         public String getTitle() {
+            if (relayRestore != null) {
+                return title == null ? "" : title;
+            }
             if (isWeb || articleViewer != null) {
                 if (TextUtils.isEmpty(title))
                     return getString(R.string.WebEmpty);

@@ -2,6 +2,9 @@ package org.telegram.relay.agent;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.view.View;
 import android.text.TextUtils;
 
 import com.google.gson.JsonObject;
@@ -14,13 +17,18 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.relay.RelayConfig;
 import org.telegram.relay.bridge.RelayHooks;
+import org.telegram.ui.ActionBar.ActionBarMenu;
+import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.BottomSheetTabs;
+import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.LaunchActivity;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -33,10 +41,14 @@ import java.util.List;
  * <p>Entries: the round agent button left of the tab bar ({@code RelayAgentButton}), «Спросить Виталика» in a message's
  * menu (that message becomes the context), {@code relay://go?to=agent} and {@code ui_navigate {to: agent}}.
  *
- * <p>Not done on Android: minimizing into a persistent bar. Telegram-Android's minimized bar ({@code BottomSheetTabs})
- * holds web-app tabs only ({@code WebTabData} restores a {@code BotWebViewAttachedSheet} or an ArticleViewer), so a
- * chat cannot live there without a new tab kind; the sheet closes instead (the button and the menu bring it back on
- * the same topic, the draft kept by the chat's own draft).
+ * <p>Minimizing (rc-2): the sheet goes into Telegram-Android's minimized bar ({@code BottomSheetTabs}) as mini apps
+ * do: the collapse button ({@code arrow_more}, beside ⋯, as in {@code BotWebViewSheet}), the system Back at the sheet's
+ * root, and a navigation from the sheet minimize it; the chat's own back arrow closes it (iOS: ✕ closes, a swipe down
+ * or a navigation minimizes). The bar's tab is a Relay kind ({@code WebTabData.relayRestore}): the bot's name, the bot
+ * icon, a picture of the sheet for the tabs overview; tapping it opens the sheet again on the same topic (the draft is
+ * the chat's own) with the screen under it as context. Differences from iOS, by Telegram-Android's own design: the
+ * chat is closed while minimized and opened again from the tab (Telegram-Android's tabs keep only web views and
+ * articles alive), and the bar does not survive the app being killed (Telegram-Android's tabs are in memory).
  */
 public final class RelayAgentSheet {
     private RelayAgentSheet() {
@@ -145,14 +157,121 @@ public final class RelayAgentSheet {
         return sheetChat;
     }
 
-    /** A navigation goes under the sheet: the sheet steps aside first (it closes; v1 has no minimized bar). */
+    /** A navigation goes under the sheet: the sheet steps aside first, into Telegram's minimized bar. */
     static void minimizeIfInFront() {
         if (sheetChat != null) {
+            minimize();
+        }
+    }
+
+    private static final int MENU_COLLAPSE = 0x52a7a11;
+    /** The minimized agent's tab in Telegram's bar (one at a time; main thread). */
+    private static BottomSheetTabs.WebTabData minimizedTab;
+    private static String sheetTitle;
+
+    static BottomSheetTabs tabsBar() {
+        return LaunchActivity.instance != null ? LaunchActivity.instance.getBottomSheetTabs() : null;
+    }
+
+    /** Whether the agent sits in Telegram's minimized bar (the debug remote's state, ui_screen). */
+    static boolean isMinimized() {
+        BottomSheetTabs tabs = tabsBar();
+        return minimizedTab != null && tabs != null && tabs.getTabs().contains(minimizedTab);
+    }
+
+    /**
+     * The sheet goes into Telegram's minimized bar (BottomSheetTabs), as a mini app's collapse does: a tab with the
+     * bot's name that opens the sheet again on the same topic. Without the bar (no activity) it just closes.
+     */
+    static void minimize() {
+        final ChatActivity chat = sheetChat;
+        final int account = sheetAccount;
+        if (chat == null) {
+            return;
+        }
+        BottomSheetTabs tabs = tabsBar();
+        if (tabs != null) {
+            dropMinimized(tabs);
+            final BottomSheetTabs.WebTabData tab = new BottomSheetTabs.WebTabData();
+            tab.title = !TextUtils.isEmpty(sheetTitle) ? sheetTitle : LocaleController.getString(R.string.RelayAgentTab);
+            tab.actionBarColor = Theme.getColor(Theme.key_actionBarDefault, chat.getResourceProvider());
+            tab.backgroundColor = Theme.getColor(Theme.key_windowBackgroundWhite, chat.getResourceProvider());
+            tab.relayRestore = new Runnable() {
+                @Override
+                public void run() {
+                    if (minimizedTab == tab) {
+                        minimizedTab = null;
+                    }
+                    open(account, null);
+                }
+            };
+            // The tabs overview shows a picture of the sheet, as it does a mini app's.
             try {
-                // The sheet's root fragment finishing dismisses the sheet (BaseFragment.finishFragment: its parent dialog).
-                sheetChat.finishFragment();
+                View view = sheetLayout != null ? sheetLayout.getView() : chat.getFragmentView();
+                if (view != null && view.getWidth() > 0 && view.getHeight() > 0) {
+                    Bitmap picture = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.RGB_565);
+                    view.draw(new Canvas(picture));
+                    tab.previewBitmap = picture;
+                    tab.viewWidth = view.getWidth();
+                    tab.viewHeight = view.getHeight();
+                }
             } catch (Throwable ignore) {
             }
+            minimizedTab = tab;
+            tabs.pushTab(tab);
+            RelayConfig.log(RelayAgentNavigation.TAG, "sheet minimized: " + tab.title);
+        }
+        try {
+            // The sheet's root fragment finishing dismisses the sheet (BaseFragment.finishFragment: its parent dialog).
+            chat.finishFragment();
+        } catch (Throwable ignore) {
+        }
+    }
+
+    /** The agent's earlier tab leaves the bar (the sheet is up again, or a newer one replaces it). */
+    private static void dropMinimized(BottomSheetTabs tabs) {
+        if (minimizedTab != null && tabs != null) {
+            tabs.removeTab(minimizedTab, true);
+        }
+        minimizedTab = null;
+        if (tabs != null) {
+            for (BottomSheetTabs.WebTabData t : new ArrayList<>(tabs.getTabs())) {
+                if (t.relayRestore != null) {
+                    tabs.removeTab(t, true);
+                }
+            }
+        }
+    }
+
+    /** Telegram's mini-app collapse button (arrow_more) beside ⋯ in the sheet's chat. */
+    private static void addCollapseButton(final ChatActivity chat) {
+        try {
+            if (chat.getActionBar() == null) {
+                return;
+            }
+            ActionBarMenu menu = chat.getActionBar().createMenu();
+            if (menu.getItem(MENU_COLLAPSE) != null) {
+                return;
+            }
+            ActionBarMenuItem item = menu.addItem(MENU_COLLAPSE, R.drawable.arrow_more);
+            int at = Math.max(0, menu.indexOfChild(item));
+            if (menu.getChildCount() > 1 && at == menu.getChildCount() - 1) {
+                // Left of ⋯, where the mini app has it.
+                menu.removeView(item);
+                menu.addView(item, menu.getChildCount() - 1);
+            }
+            item.setContentDescription(LocaleController.getString(R.string.RelayAgentMinimize));
+            item.setTag("relay-agent-sheet-minimize");
+            item.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (chat == sheetChat) {
+                        minimize();
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            RelayConfig.log(RelayAgentNavigation.TAG, "sheet collapse button: " + t);
         }
     }
 
@@ -205,9 +324,27 @@ public final class RelayAgentSheet {
         if (host == null || host.getParentActivity() == null) {
             return;
         }
+        dropMinimized(tabsBar());
         final ChatActivity chat = ChatActivity.of(bot.dialogId);
         BaseFragment.BottomSheetParams params = new BaseFragment.BottomSheetParams();
         params.occupyNavigationBar = false;
+        params.relayOnRootBack = new Runnable() {
+            @Override
+            public void run() {
+                // Back at the sheet's root minimizes it, as Telegram-Android's mini apps do (BotWebViewSheet.onBackPressed).
+                if (chat == sheetChat) {
+                    minimize();
+                } else {
+                    chat.finishFragment();
+                }
+            }
+        };
+        params.onOpenAnimationFinished = new Runnable() {
+            @Override
+            public void run() {
+                addCollapseButton(chat);
+            }
+        };
         params.onDismiss = new Runnable() {
             @Override
             public void run() {
@@ -223,6 +360,7 @@ public final class RelayAgentSheet {
         contextScreen = under;
         sheetChat = chat;
         sheetAccount = account;
+        sheetTitle = bot.title;
         INavigationLayout[] layouts = host.showAsSheet(chat, params);
         sheetLayout = layouts != null ? layouts[0] : null;
         RelayConfig.log(RelayAgentNavigation.TAG, "sheet: " + bot.title + " over " + under.get("kind"));

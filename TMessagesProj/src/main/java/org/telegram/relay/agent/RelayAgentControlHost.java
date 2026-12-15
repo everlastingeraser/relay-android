@@ -379,6 +379,12 @@ public final class RelayAgentControlHost implements AgentHost.Control, AgentCont
                 return RelayAgentSheet.isInFront();
             }
         }, false));
+        o.addProperty("minimized", RelayMain.call(new Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return RelayAgentSheet.isMinimized();
+            }
+        }, false));
         String busy = busy(null);
         o.addProperty("busy", busy != null ? busy : "");
         o.add("screen", screen());

@@ -724,6 +724,8 @@
     <string name="RelayAgentNoBot">Агента пока нет: сначала начните чат с ботом</string>
     <string name="RelayAgentContext">Контекст: %1$s</string>
     <string name="RelayAgentContextRemove">Убрать</string>
+    <string name="RelayAgentMinimize">Свернуть</string>
+    <string name="RelayAgentTab">Агент</string>
     <string name="RelayAgentAsk">Спросить: %1$s</string>
     <string name="RelayAgentPage">Агент</string>
     <string name="RelayAgentPageHeader">Кто отвечает с любого экрана</string>
