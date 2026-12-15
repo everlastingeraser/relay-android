@@ -121,10 +121,9 @@ public class RelayHubHint extends View implements RelayHub.Listener {
     /** The touch area: the title's text with the dot's room, and the label under it (a tap on either opens the Hub). */
     private void resize() {
         android.view.ViewGroup.LayoutParams lp = getLayoutParams();
-        View title = actionBar.getTitleTextView();
+        org.telegram.ui.ActionBar.SimpleTextView title = visibleTitle();
         if (lp == null || title == null) return;
-        int textEnd = title instanceof org.telegram.ui.ActionBar.SimpleTextView
-                ? ((org.telegram.ui.ActionBar.SimpleTextView) title).getTextStartX() + ((org.telegram.ui.ActionBar.SimpleTextView) title).getTextWidth() : title.getWidth();
+        int textEnd = Math.round(lineWidth(title));
         if (isAttachedToWindow()) {
             // The title may sit in a container of the action bar, a little right of this view.
             int[] at = new int[2], self = new int[2];
@@ -156,20 +155,31 @@ public class RelayHubHint extends View implements RelayHub.Listener {
         resize();
     }
 
+    /** The title Telegram shows now: its action bar cross-fades a changed title ("Connecting…" → "Relay") between two views. */
+    private org.telegram.ui.ActionBar.SimpleTextView visibleTitle() {
+        org.telegram.ui.ActionBar.SimpleTextView t = actionBar.getTitleTextView();
+        org.telegram.ui.ActionBar.SimpleTextView t2 = actionBar.getTitleTextView2();
+        if (t2 != null && t2.getVisibility() == VISIBLE && (t == null || t2.getAlpha() > t.getAlpha())) return t2;
+        return t;
+    }
+
+    private static float lineWidth(org.telegram.ui.ActionBar.SimpleTextView t) {
+        // The text's own width (getTextWidth() also counts the title's emoji-status drawable).
+        return t.getLayout() != null && t.getLayout().getLineCount() > 0 ? t.getLayout().getLineWidth(0) : t.getTextWidth();
+    }
+
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
-        View title = actionBar.getTitleTextView();
-        if (!unseen || count <= 0 || !(title instanceof org.telegram.ui.ActionBar.SimpleTextView)) return;
-        org.telegram.ui.ActionBar.SimpleTextView t = (org.telegram.ui.ActionBar.SimpleTextView) title;
-        // After the title's text, on its middle line, in the unread counter's colour.
-        // The title may sit in a container of the action bar: measure in window coordinates.
+        org.telegram.ui.ActionBar.SimpleTextView t = visibleTitle();
+        if (!unseen || count <= 0 || t == null) return;
+        if (t.getAlpha() < 0.99f) postInvalidateOnAnimation(); // follow the title's cross-fade to its place
+        // After the title's text, on its middle line, in the unread counter's colour (window coordinates: the title
+        // sits in the action bar's title container).
         int[] at = new int[2], self = new int[2];
-        title.getLocationInWindow(at);
+        t.getLocationInWindow(at);
         getLocationInWindow(self);
-        // The text's own width (getTextWidth() also counts a right drawable the title may keep hidden).
-        float textWidth = t.getLayout() != null && t.getLayout().getLineCount() > 0 ? t.getLayout().getLineWidth(0) : t.getTextWidth();
-        float x = at[0] - self[0] + t.getTextStartX() + textWidth + dp(7);
-        float cy = at[1] - self[1] + title.getHeight() / 2f;
+        float x = at[0] - self[0] + lineWidth(t) + dp(7);
+        float cy = at[1] - self[1] + t.getHeight() / 2f;
         dot.setColor(Theme.getColor(Theme.key_chats_unreadCounter));
         canvas.drawCircle(x, cy, dp(4), dot);
     }
