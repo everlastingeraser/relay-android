@@ -263,7 +263,9 @@ public final class AgentProgressBlock {
     }
 
     public static String summary(Props props) {
-        if (props.summary != null) {
+        // The plugin's summary is in the conversation's language: with the app's language set, the block words it
+        // itself (CHAT-024: «✓ 1 step · 19 s» in the Russian app; iOS the same).
+        if (props.summary != null && uiLanguage == null) {
             return props.summary;
         }
         int count = 0;

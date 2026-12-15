@@ -41,6 +41,8 @@ public class AgentProgressBlockTest {
             JsonObject english = sample("done", "collapse", false);
             english.addProperty("lang", "en");
             assertEquals("ru", AgentProgressBlock.parse(english).lang);
+            english.addProperty("summary", "✓ 3 steps · 2 min");
+            assertTrue(AgentProgressBlock.header(AgentProgressBlock.parse(english)), AgentProgressBlock.header(AgentProgressBlock.parse(english)).startsWith("✓ 3 шага"));
             AgentProgressBlock.uiLanguage = null;
             assertEquals("without the app's language, the post's", "en", AgentProgressBlock.parse(english).lang);
         } finally {
