@@ -324,6 +324,19 @@ public final class RelayCloudHandoff implements AgentSession.CloudTasks, CloudSy
         return CloudRoutes.statusLine(isOn(), s != null && s.unreachable(), routes.cloudSites());
     }
 
+    /** {@link #statusLine()} in the app's language, for Settings (the debug state keeps the English one). */
+    String statusLineShown() {
+        CloudSync s = sync;
+        return statusLineShown(isOn(), s != null && s.unreachable(), routes.cloudSites());
+    }
+
+    static String statusLineShown(boolean on, boolean unreachable, List<String> cloudSites) {
+        if (!on) return org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudStatusOff);
+        if (unreachable) return org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudStatusUnreachable);
+        if (cloudSites == null || cloudSites.isEmpty()) return org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudStatusNothing);
+        return org.telegram.messenger.LocaleController.formatPluralString("RelayCloudStatusPages", cloudSites.size(), android.text.TextUtils.join(", ", cloudSites));
+    }
+
     // MARK: Settings
 
     /** {@code GET /v2/config}'s {@code cloud} and {@code GET /v2/cloud/settings}, then the routes. Any background thread. */
@@ -357,15 +370,15 @@ public final class RelayCloudHandoff implements AgentSession.CloudTasks, CloudSy
         byte[] body = CloudWire.settingsUpdate(enabled, tier, keptOnPhone).toString().getBytes(StandardCharsets.UTF_8);
         PluginTransport.Response r = transport.request("PUT", CloudWire.SETTINGS, body, 15_000);
         if (r == null) {
-            if (error != null) error[0] = "The server could not be reached.";
+            if (error != null) error[0] = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudErrorUnreachable);
             return null;
         }
         if (r.status == 403) {
-            if (error != null) error[0] = "Not enabled for your account";
+            if (error != null) error[0] = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudNotAllowed);
             return null;
         }
         if (r.status != 200) {
-            if (error != null) error[0] = "The server answered " + r.status + ".";
+            if (error != null) error[0] = org.telegram.messenger.LocaleController.formatString(org.telegram.messenger.R.string.RelayCloudErrorStatus, r.status);
             return null;
         }
         CloudWire.Settings s = CloudWire.Settings.decode(r.json());
@@ -498,7 +511,7 @@ public final class RelayCloudHandoff implements AgentSession.CloudTasks, CloudSy
                 session.cloudRelease(f.key);
             }
             if (route.state == CloudWire.RouteState.CLOUD && backgroundSince >= 0 && notified.add(route.site + "#" + route.epoch)) {
-                String bot = route.tasks.isEmpty() ? "Agent" : route.tasks.get(0).botName;
+                String bot = route.tasks.isEmpty() ? org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayAgentDefaultName) : route.tasks.get(0).botName;
                 RelayAgentNotifications.continuesInCloud(account, bot, route.site);
             }
         } else if (route.state == CloudWire.RouteState.PHONE) {

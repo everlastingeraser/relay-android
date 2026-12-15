@@ -407,7 +407,7 @@ final class RelayConvert {
     // MARK: - Text
 
     private String serviceText(Post post) {
-        String text = post.message != null ? post.message.trim() : "";
+        String text = RelaySystemPosts.text(post).trim(); // in the app's language (ru-locale)
         if (!text.isEmpty()) {
             return text;
         }

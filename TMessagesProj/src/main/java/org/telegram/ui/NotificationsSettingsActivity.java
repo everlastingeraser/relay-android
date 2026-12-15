@@ -1035,7 +1035,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     } else if (position == inappPreviewRow) {
                         checkCell.setTextAndCheck(getString(R.string.InAppPreview), preferences.getBoolean("EnableInAppPreview", true), true);
                     } else if (position == relayBotBannersRow) {
-                        checkCell.setTextAndValueAndCheck("Bot banners while browsing", "Banners for a bot's messages while you're in Relay's browser",
+                        checkCell.setTextAndValueAndCheck(getString(R.string.RelayBotBannersWhileBrowsing), getString(R.string.RelayBotBannersWhileBrowsingInfo),
                                 org.telegram.relay.agent.RelayBotBanners.showWhileBrowsing(), true, true); // Relay
                     } else if (position == inappPriorityRow) {
                         checkCell.setTextAndValueAndCheck(getString(R.string.InAppPopup), getString(R.string.InAppPopupInfo), preferences.getBoolean("EnableInAppPopup", true), true, false);

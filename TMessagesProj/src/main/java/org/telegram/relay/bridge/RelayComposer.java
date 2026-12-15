@@ -46,7 +46,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class RelayComposer {
     private static final String TAG = RelayConfig.TAG_BRIDGE;
-    static final String EPHEMERAL_FOOTER = "(Only visible to you)";
+    /** Mattermost's "(Only visible to you)" under an ephemeral post, in the app's language. */
+    static String ephemeralFooter() {
+        return org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayOnlyVisibleToYou);
+    }
     /** The server's error id for an unknown trigger. */
     public static final String COMMAND_NOT_FOUND = "api.command.execute_command.not_found.app_error";
 
@@ -199,9 +202,9 @@ public final class RelayComposer {
         }
         if (!direct) {
             String[][] specials = {
-                    {"all", "Notifies everyone in this channel"},
-                    {"channel", "Notifies everyone in this channel"},
-                    {"here", "Notifies everyone online in this channel"},
+                    {"all", org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayMentionAllInfo)},
+                    {"channel", org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayMentionAllInfo)},
+                    {"here", org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayMentionHereInfo)},
             };
             for (String[] s : specials) {
                 if (s[0].startsWith(q)) {
@@ -459,10 +462,11 @@ public final class RelayComposer {
         String body = text.getText();
         ArrayList<TLRPC.MessageEntity> entities = RelayConvert.entities(text);
         int footerStart = body.length() + (body.isEmpty() ? 0 : 2);
-        body = body + (body.isEmpty() ? "" : "\n\n") + EPHEMERAL_FOOTER;
+        String footer = ephemeralFooter();
+        body = body + (body.isEmpty() ? "" : "\n\n") + footer;
         TLRPC.TL_messageEntityItalic italic = new TLRPC.TL_messageEntityItalic();
         italic.offset = footerStart;
-        italic.length = EPHEMERAL_FOOTER.length();
+        italic.length = footer.length();
         entities.add(italic);
 
         int accountNum = account.account;

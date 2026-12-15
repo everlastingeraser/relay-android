@@ -102,13 +102,13 @@ final class RelayAppTasksHost implements AppTasks.Host {
                 return;
             }
             AlertDialog.Builder b = new AlertDialog.Builder(fragment.getParentActivity());
-            b.setTitle("Let " + appName + " buy without asking?");
-            b.setMessage(appName + "'s tasks will pay at the last step without stopping for you. You can turn this off in the app's menu (Automatic Purchases).");
-            b.setPositiveButton("Allow Automatic Purchases", (d, w) -> {
+            b.setTitle(org.telegram.messenger.LocaleController.formatString(org.telegram.messenger.R.string.RelayAppAutoBuyTitle, appName));
+            b.setMessage(org.telegram.messenger.LocaleController.formatString(org.telegram.messenger.R.string.RelayAppAutoBuyText, appName));
+            b.setPositiveButton(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayAppAutoBuyAllow), (d, w) -> {
                 answer.set(true);
                 done.countDown();
             });
-            b.setNegativeButton("Ask Before Paying", (d, w) -> {
+            b.setNegativeButton(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayAppAutoBuyAsk), (d, w) -> {
                 answer.set(false);
                 done.countDown();
             });
@@ -139,8 +139,8 @@ final class RelayAppTasksHost implements AppTasks.Host {
         final AppTasks tasks = apps != null && apps.owner != null && apps.owner.agent != null ? apps.owner.agent.tasks : null;
         final Boolean auto = tasks != null ? tasks.policy(appId) : null;
         if (auto == null) return menu;
-        return menu.add(org.telegram.messenger.R.drawable.msg_payment_card, "Automatic Purchases: " + (auto ? "On" : "Off"),
-                auto ? "Tasks pay without asking" : "Tasks stop before paying", () -> new Thread(() -> {
+        return menu.add(org.telegram.messenger.R.drawable.msg_payment_card, auto ? org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayAppAutoBuyOn) : org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayAppAutoBuyOff),
+                auto ? org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayAppAutoBuyOnInfo) : org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayAppAutoBuyOffInfo), () -> new Thread(() -> {
                     boolean stored = tasks.setPolicy(appId, !auto);
                     Log.i(TAG, "automatic purchases for " + appId + " " + (!auto ? "on" : "off") + " from the menu: " + stored);
                 }, "relay-task-policy").start());

@@ -62,7 +62,7 @@ final class RelayStubs {
         map.put(TLRPC.TL_contacts_getStatuses.class, emptyVector);
         map.put(TLRPC.TL_help_getInviteText.class, (req, account) -> {
             TLRPC.TL_help_inviteText text = new TLRPC.TL_help_inviteText();
-            text.message = "Join me on Relay";
+            text.message = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayInviteText);
             return text;
         });
         map.put(TL_account.getGlobalPrivacySettings.class, (req, account) -> new TLRPC.TL_globalPrivacySettings());

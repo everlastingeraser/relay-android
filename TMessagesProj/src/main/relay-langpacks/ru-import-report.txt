@@ -1,0 +1,164 @@
+Telegram ru pack v62887719 → Relay, by Tools/relay-langpack/import_telegram_pack.py
+pack keys: 15857
+kept: 14282 (Telegram→Relay in 65 as Relay's English, in 50 more where only the translation names Telegram; 34 leave out an argument English passes)
+English keys of this build: 11898, translated by the pack: 11471
+dropped: 1575
+   1542  not in this build's English
+     26  Relay rewrote the English text
+      7  format argument English does not pass
+
+rebranded (Telegram → Relay, as Relay's English):
+  AppName
+  ContactsPermissionAlert
+  YourContacts
+  NotificationHiddenName
+  NotificationHiddenChatName
+  SecretChatName
+  NotificationsServiceConnectionInfo
+  TelegramVersion
+  LowDiskSpaceMessage
+  QRCodePermissionNoCameraWithHint
+  LocalDatabaseInfo
+  EnterYourTelegramPasscode
+  ScreenCaptureAlert
+  StorageUsageTelegram
+  StorageUsageTelegramLess
+  IncomingCallsSystemSettingDescription
+  UpdateAppAlert
+  PermissionStorageWithHint
+  PermissionNoAudioWithHint
+  PermissionNoBluetoothWithHint
+  PermissionNoAudioVideoWithHint
+  PermissionNoCameraWithHint
+  PermissionNoCameraMicVideo
+  PermissionNoLocation
+  PermissionNoLocationStory
+  PermissionNoLocationFriends
+  PermissionNoLocationNavigation
+  PermissionNoContactsSharing
+  PermissionNoContactsSaving
+  PermissionNoStorageAvatar
+  PermissionNoAudioStorageStory
+  PermissionDrawAboveOtherApps
+  PermissionBackgroundLocation
+  ClearTelegramCache
+  TelegramCacheSize
+  VoipInCallBranding
+  VoipInVideoCallBranding
+  VoipInConferenceCallBranding
+  VoipOutgoingCall
+  VoipRingtoneInfo
+  VoipRateCallAlert
+  VoipNeedMicPermissionWithHint
+  VoipNeedMicCameraPermissionWithHint
+  VoipNeedCameraPermission
+  CallViaTelegram
+  VideoCallViaTelegram
+  VoiceCallViaTelegram
+  CallReportSent
+  VoipInCallBrandingWithName
+  VoipInVideoCallBrandingWithName
+  VoipErrorUnknown
+  OptimizingTelegram
+  MigrateOldFolderDescription
+  AllowBackgroundActivityInfo
+  AllowBackgroundActivityInfoOneUIBelowS
+  AllowBackgroundActivityInfoOneUIAboveS
+  TelegramTones
+  SdCardAlert
+  SdCardErrorDescription
+  UnlockToUse
+  OpenInTelegramBrowser
+  BrowserSettingsCustomTabs
+  BrowserSettingsNoCustomTabsInfo
+  BrowserSettingsEnableInfo
+  AgeVerificationNeedCameraPermission
+
+Telegram → Relay where the translation names Telegram and English doesn't:
+  PaymentCardSavePaymentInformationInfoLine1
+  VerifyChatInfo
+  AddEmailSubtitle
+  StorageUsageCalculating
+  DeleteAccountHelp
+  BannedPhoneNumber
+  AreYouSureShareMyContactInfoBot
+  VoipVideoNotAvailable
+  GiftPremiumUsersGiveAccessManyZero
+  GiftPremiumUsersGiveAccessMany_one
+  GiftPremiumUsersGiveAccessMany_other
+  GiftPremiumGiftsSentStatus
+  GiftPremiumGiftsSentStatusForUser
+  AboutRevenueSharingAds
+  ReportAdLearnMore
+  SuggestPhotoAlertMessage
+  SuggestVideoAlertMessage
+  SetSuggestedPhotoTooltip
+  SetSuggestedVideoTooltip
+  RestorePremiumHintTitle
+  BoostingGetMoreBoost
+  BoostingGetMoreBoosts
+  BoostingGetMoreBoostGroup
+  BoostingGetMoreBoostsGroup
+  BoostingGiveawayAdditionPrizeHint
+  HideReadTimeInfo
+  PrivacyLastSeenPremiumInfo
+  PremiumBusinessChatbots
+  MonetizationStarsInfoGroup
+  PrivacyGiftsTypePremium
+  GraceTitle
+  StarsConfirmPurchaseTOS
+  StarsConfirmSubscriptionTOS
+  FactCheckToast
+  FactCheckFooter
+  OpenInTelegramBrowser2
+  WebBrowserShowCloseButtonInfo
+  BrowserAlwaysOpenInApp
+  StarsSubscribeInfo
+  Gift2ChannelDoesntSupportGiftsText
+  SearchAdsAboutTitle
+  SearchAdsAbout1Subtitle
+  SearchPostsPremium
+  FeaturePreviewGifts
+  StakeDiceText
+  WearAuthText
+  GiftPremiumUsersGiveAccessMany_zero
+  GiftPremiumUsersGiveAccessMany_two
+  GiftPremiumUsersGiveAccessMany_few
+  GiftPremiumUsersGiveAccessMany_many
+
+dropped:
+  AppNameBeta	Relay rewrote the English text
+  NotificationsPermissionAlertSubtitle	Relay rewrote the English text
+  GroupUserLeftError	Relay rewrote the English text
+  ChannelUserLeftError	Relay rewrote the English text
+  PinMessageAlert	Relay rewrote the English text
+  ChatYourSelfTitle	Relay rewrote the English text
+  NoContactsYet3Sub	Relay rewrote the English text
+  CreateNewThemeAlert	Relay rewrote the English text
+  EnableAllStreamingInfo	Relay rewrote the English text
+  AddAnotherAccountInfo	Relay rewrote the English text
+  ClearCacheInfo	Relay rewrote the English text
+  LogOutInfo	Relay rewrote the English text
+  ChangePasscodeInfo	Relay rewrote the English text
+  ChangePasscodeInfoShort	Relay rewrote the English text
+  StorageCleared2	Relay rewrote the English text
+  StorageUsageInfo	Relay rewrote the English text
+  AreYouSureLogout	Relay rewrote the English text
+  VoipQuickRepliesExplain	Relay rewrote the English text
+  PreviewForwardFile_one	argument(s) %1 that English does not pass
+  AccDescrEmojiButton	Relay rewrote the English text
+  SessionsListInfo	Relay rewrote the English text
+  RemoveDocumentsAlertMessage	Relay rewrote the English text
+  DownloadedFilesMessage	Relay rewrote the English text
+  NoTopicsDescription	argument(s) %1 that English does not pass
+  SessionsSettingsInfo	Relay rewrote the English text
+  BrowserSettingsCookiesInfo	Relay rewrote the English text
+  GalleryAccessAllowAccessTextNonPremium	Relay rewrote the English text
+  GalleryAccessAllowAccessTextPremium	Relay rewrote the English text
+  PreviewForwardFile_zero	argument(s) %1 that English does not pass
+  PreviewForwardFile_two	argument(s) %1 that English does not pass
+  PreviewForwardFile_few	argument(s) %1 that English does not pass
+  PreviewForwardFile_many	argument(s) %1 that English does not pass
+  PreviewForwardFile_other	argument(s) %1 that English does not pass
+
+not in this build's English: 1542 keys (newer or other-platform strings), not listed

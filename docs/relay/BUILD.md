@@ -119,7 +119,8 @@ With neither property set, the build behaves as upstream does: all four ABIs, in
 - App name: `AppName` = "Relay", `AppNameBeta` = "Relay Debug" (debug manifest label), in every
   `values*/strings.xml`. Relay strings must live in `values/strings.xml`: Telegram's
   `TelegramStringsTask` (buildSrc) builds the string table `LocaleController` reads from that file
-  only, so a string in another values file shows as `LOC_ERR:null`.
+  only, so a string in another values file shows as `LOC_ERR:null`. Their Russian goes in `values-ru/strings.xml`;
+  Telegram's own Russian is the bundled pack in `src/main/relay-langpacks/` (docs/relay/LOCALIZATION.md).
 - Icons (A6): `Tools/relay-icons/make_icons.py` turns the iOS `Relay.icon` artwork into the adaptive
   launcher layers (`mipmap-*/relay_icon_background`, `relay_icon_monochrome`), legacy
   `ic_launcher*.png`, the status-bar `notification.webp` and the Android 12 splash `relay_splash.png`

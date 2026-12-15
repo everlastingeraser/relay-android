@@ -257,7 +257,7 @@ public class WebActionBar extends FrameLayout {
             }
             if (org.telegram.relay.agent.RelayAgentHooks.hasBrowsingHistory()) { // Relay: forget what bots could learn
                 o.addGap();
-                o.add(R.drawable.msg_delete, "Clear Browsing History", true, click.run(relay_clear_history_item));
+                o.add(R.drawable.msg_delete, getString(R.string.RelayClearBrowsingHistory), true, click.run(relay_clear_history_item));
                 final int red = Theme.getColor(Theme.key_text_RedRegular);
                 o.getLast().setTextColor(red);
                 o.getLast().setIconColor(red);

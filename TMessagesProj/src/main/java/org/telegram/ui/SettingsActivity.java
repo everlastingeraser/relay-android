@@ -915,7 +915,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
         // A7b: Mattermost's saved (flagged) posts. Recent Mentions is the Mentions tab (Relay tab bar), as on iOS.
         items.add(SettingCell.Factory.of(RELAY_ID_SAVED_POSTS, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.msg_saved, getString(R.string.RelaySavedPosts)));
-        items.add(SettingCell.Factory.of(RELAY_ID_CLOUD_BROWSER, IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom, R.drawable.menu_website, "Cloud browser", org.telegram.relay.ui.RelayCloudBrowserActivity.statusLine(currentAccount))); // Relay: cloud hand-off
+        items.add(SettingCell.Factory.of(RELAY_ID_CLOUD_BROWSER, IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom, R.drawable.menu_website, getString(R.string.RelayCloudBrowser), org.telegram.relay.ui.RelayCloudBrowserActivity.statusLine(currentAccount))); // Relay: cloud hand-off
         items.add(SettingCell.Factory.of(RELAY_ID_AGENT_PROGRESS, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.msg_list, org.telegram.relay.ui.RelayAgentProgressActivity.title())); // Relay: agent progress
         items.add(UItem.asShadow(null));
         items.add(SettingCell.Factory.of(2, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SettingsChat), getString(R.string.SettingsChatInfo)));
@@ -927,7 +927,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
         items.add(SettingCell.Factory.of(8, IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom, R.drawable.settings_devices, getString(R.string.SettingsDevices), getString(R.string.SettingsDevicesInfo)));
         items.add(SettingCell.Factory.of(9, IconBackgroundColors.ORANGE_DEEP.top, IconBackgroundColors.ORANGE_DEEP.bottom, R.drawable.settings_power, getString(R.string.SettingsPowerSaving), getString(R.string.SettingsPowerSavingInfo)));
-        // Polish 2b: no Language row; Relay is English only (as on iOS), see LocaleController.relayKeepOnlyEnglish.
+        // Relay: Language, English and Russian (docs/relay/LOCALIZATION.md, LocaleController.relayKeepOfferedLanguages).
+        items.add(SettingCell.Factory.of(10, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_language, getString(R.string.SettingsLanguage), LocaleController.getCurrentLanguageName()));
         items.add(UItem.asShadow(null));
 
         items.add(SettingCell.Factory.of(RELAY_ID_ABOUT, IconBackgroundColors.BLUE_LIGHT.top, IconBackgroundColors.BLUE_LIGHT.bottom, R.drawable.settings_faq, getString(R.string.RelaySettingsAbout)));

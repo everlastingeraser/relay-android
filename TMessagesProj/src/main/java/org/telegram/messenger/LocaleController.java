@@ -688,10 +688,10 @@ public class LocaleController {
         languagesDict.put(localeInfo.shortName, localeInfo);
 
         if (org.telegram.relay.RelayConfig.ENABLED) {
-            // Relay (polish 2b): English only, as on iOS (docs/relay/LOCALIZATION.md). Telegram's other languages
-            // come from its servers as language packs; the bundled ones cover ~10% of the strings, so offering them
-            // gave a half-translated UI. No language list, no packs, no following the device language.
-            relayKeepOnlyEnglish();
+            // Relay: English and Russian (docs/relay/LOCALIZATION.md). Russian is Telegram's official pack, bundled
+            // (relay-langpacks/values-ru → assets/localization_ru.bin) instead of downloaded, so it stays a
+            // built-in language; no remote list, no packs from Telegram's servers.
+            relayKeepOfferedLanguages();
         } else {
         loadOtherLanguages();
         if (remoteLanguages.isEmpty()) {
@@ -748,11 +748,10 @@ public class LocaleController {
                     override = true;
                 }
             }
-            if (org.telegram.relay.RelayConfig.ENABLED) {
-                // Relay: always English, also when the device (or an older install's setting) says otherwise.
-                // override = true pins it, so a device language change re-applies English.
-                currentInfo = getLanguageFromDict("en");
-                override = true;
+            if (org.telegram.relay.RelayConfig.ENABLED && relayDropForcedLanguage(preferences)) {
+                // Relay: the English-only builds (polish 2b) stored "en" without anyone choosing it.
+                currentInfo = null;
+                override = false;
             }
 
             if (currentInfo == null && systemDefaultLocale.getLanguage() != null) {
@@ -784,16 +783,37 @@ public class LocaleController {
         AndroidUtilities.runOnUIThread(() -> currentSystemLocale = getSystemLocaleStringIso639());
     }
 
-    /** Relay: drops every built-in language but English (the list Telegram builds above). */
-    private void relayKeepOnlyEnglish() {
+    /** Relay: the languages Settings › Language offers; the device's language picks among them (else English). */
+    private static final String[] RELAY_LANGUAGES = {"en", "ru"};
+
+    /** Relay: drops the built-in languages Relay doesn't translate (the list Telegram builds above). */
+    private void relayKeepOfferedLanguages() {
         for (int a = languages.size() - 1; a >= 0; a--) {
             LocaleInfo info = languages.get(a);
-            if (!"en".equals(info.shortName)) {
+            if (!java.util.Arrays.asList(RELAY_LANGUAGES).contains(info.shortName)) {
                 languages.remove(a);
                 languagesDict.remove(info.getKey());
                 languagesDict.remove(info.shortName);
             }
         }
+    }
+
+    /**
+     * Relay: once, forgets the "language" the English-only builds (polish 2b) wrote at every start, so an update
+     * follows the device like a fresh install. Later values are Settings › Language choices and stay.
+     */
+    private static boolean relayDropForcedLanguage(SharedPreferences preferences) {
+        if (preferences.getBoolean("relayLanguageChosen", false)) {
+            return false;
+        }
+        preferences.edit().remove("language").putBoolean("relayLanguageChosen", true).commit();
+        return true;
+    }
+
+    /** Relay: English or Russian for a device (or per-app) locale, as Telegram picks a built-in language. */
+    private LocaleInfo relayLanguageFor(Locale locale) {
+        LocaleInfo info = locale != null ? getLanguageFromDict(locale.getLanguage()) : null;
+        return info != null ? info : getLanguageFromDict("en");
     }
 
     public static String getLanguageFlag(String countryCode) {
@@ -2101,7 +2121,15 @@ public class LocaleController {
         }
         is24HourFormat = DateFormat.is24HourFormat(ApplicationLoader.applicationContext);
         systemDefaultLocale = newConfig.locale;
-        if (languageOverride != null) {
+        if (org.telegram.relay.RelayConfig.ENABLED && languageOverride == null) {
+            // Relay: following the device, a new device (or per-app) language picks English or Russian again.
+            // Telegram's path below would keep the strings and switch to whatever bundled subset the new locale has.
+            LocaleInfo toSet = relayLanguageFor(newConfig.locale);
+            if (toSet != currentLocaleInfo) {
+                currentLocaleInfo = null;
+                applyLanguage(toSet, false, false, UserConfig.selectedAccount);
+            }
+        } else if (languageOverride != null) {
             LocaleInfo toSet = currentLocaleInfo;
             currentLocaleInfo = null;
             applyLanguage(toSet, false, false, UserConfig.selectedAccount);

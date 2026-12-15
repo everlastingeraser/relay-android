@@ -22,6 +22,10 @@ class TelegramBuildPlugin : Plugin<Project> {
                 localizationFiles.from(
                     project.fileTree("src/main/res") {
                         include("values-*/strings.xml")
+                    },
+                    // Relay: bundled Telegram language packs (TelegramBuildAppPlugin, docs/relay/LOCALIZATION.md).
+                    project.fileTree("src/main/relay-langpacks") {
+                        include("values-*/strings.xml")
                     }
                 )
 
