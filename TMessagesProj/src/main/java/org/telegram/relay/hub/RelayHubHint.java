@@ -123,8 +123,16 @@ public class RelayHubHint extends View implements RelayHub.Listener {
         android.view.ViewGroup.LayoutParams lp = getLayoutParams();
         View title = actionBar.getTitleTextView();
         if (lp == null || title == null) return;
-        int textWidth = title instanceof org.telegram.ui.ActionBar.SimpleTextView ? ((org.telegram.ui.ActionBar.SimpleTextView) title).getTextWidth() : title.getWidth();
-        int w = Math.max(dp(48), Math.max(textWidth + dp(DOT_ROOM_DP), label != null ? Math.round(labelPaint.measureText(label)) + dp(8) : 0));
+        int textEnd = title instanceof org.telegram.ui.ActionBar.SimpleTextView
+                ? ((org.telegram.ui.ActionBar.SimpleTextView) title).getTextStartX() + ((org.telegram.ui.ActionBar.SimpleTextView) title).getTextWidth() : title.getWidth();
+        if (isAttachedToWindow()) {
+            // The title may sit in a container of the action bar, a little right of this view.
+            int[] at = new int[2], self = new int[2];
+            title.getLocationInWindow(at);
+            getLocationInWindow(self);
+            textEnd += Math.max(0, at[0] - self[0]);
+        }
+        int w = Math.max(dp(48), Math.max(textEnd + dp(DOT_ROOM_DP), label != null ? Math.round(labelPaint.measureText(label)) + dp(8) : 0));
         if (lp.width != w) {
             lp.width = w;
             setLayoutParams(lp);
