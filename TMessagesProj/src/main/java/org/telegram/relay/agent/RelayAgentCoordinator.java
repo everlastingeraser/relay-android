@@ -224,6 +224,12 @@ public final class RelayAgentCoordinator {
         }
     }
 
+    /** The bridge (RelayAgentTurns): {@code botUserId}'s turn ended in a DM; its tasks stop showing it at work. */
+    public static void botTurnEnded(int account, String botUserId) {
+        RelayAgentCoordinator c = of(account);
+        if (c != null) c.session.botTurnEnded(botUserId);
+    }
+
     public static RelayAgentCoordinator of(int account) {
         synchronized (instances) {
             return account >= 0 && account < instances.length ? instances[account] : null;

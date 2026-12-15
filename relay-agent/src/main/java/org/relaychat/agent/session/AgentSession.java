@@ -515,6 +515,34 @@ public final class AgentSession implements PluginEvents.Listener {
         });
     }
 
+    /**
+     * The bot's turn in a conversation ended (its answer posted, or its progress post finished; the bridge's
+     * RelayAgentTurns). Its idle tasks stop reading «Работаю…» / «Думаю над…» at once: the pill showed the bot at work
+     * for up to the 20 s drive window and then thinking until the 3 min keep-awake gap (rc-1 QA BROW-041; iOS ends
+     * the island's work state from the progress feed). A command still running, a hand-over or the person's page
+     * are not touched. Any thread.
+     */
+    public void botTurnEnded(final String botUserId) {
+        if (botUserId == null || botUserId.isEmpty()) return;
+        post(new Runnable() {
+            @Override
+            public void run() {
+                boolean changed = false;
+                for (Task t : new ArrayList<Task>(tasks.values())) {
+                    if (t.activeBot == null || !botUserId.equals(t.activeBot.botUserId)) continue;
+                    if (t.executing || t.handOverId != null || t.takenOverSince >= 0) continue;
+                    t.lastDriveAt = -1;
+                    awake.endIfBot(awakeAccount, t.key, botUserId, "turn_ended");
+                    changed = true;
+                }
+                if (changed) {
+                    note("turn ended for " + prefix(botUserId, 8));
+                    updatePresence();
+                }
+            }
+        });
+    }
+
     /** A debug event from the host (the browsing context's feeds), in the session's event list. Any thread. */
     public void noteFromOutside(final String event) {
         post(new Runnable() {
