@@ -219,6 +219,11 @@ public final class RelayAgentControlHost implements AgentHost.Control, AgentCont
                 Bulletin b = BulletinFactory.global().createUsersBulletin(users, changedTitle(lang, name, 1), text, undoObject);
                 if (holdOverlays) b.setDuration(Bulletin.DURATION_PROLONG * 1000);
                 View layout = b.getLayout();
+                if (layout instanceof Bulletin.ButtonLayout && ((Bulletin.ButtonLayout) layout).getButton() instanceof Bulletin.UndoButton) {
+                    // «Отменить», as Telegram's undo bulletins and iOS («Отмена», the RU Undo string here, reads as
+                    // Cancel; rc-2 QA AGEN-015).
+                    ((Bulletin.UndoButton) ((Bulletin.ButtonLayout) layout).getButton()).setText("ru".equals(lang) ? "Отменить" : "Undo");
+                }
                 if (layout != null) {
                     layout.setTag("relay-agent-toast");
                     layout.setContentDescription(changedTitle(lang, name, 1) + ": " + text);
