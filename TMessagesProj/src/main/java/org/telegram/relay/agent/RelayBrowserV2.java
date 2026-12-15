@@ -91,7 +91,7 @@ public final class RelayBrowserV2 {
 
     /** Telegram's interface language (LocaleController: Settings › Language, else the phone's), as the agent's words. */
     static AgentLanguage appLanguage() {
-        java.util.Locale locale = LocaleController.getInstance().getCurrentLocale();
+        java.util.Locale locale = org.telegram.messenger.LocaleController.getInstance().getCurrentLocale();
         return locale != null && "ru".equals(locale.getLanguage()) ? AgentLanguage.RU : AgentLanguage.EN;
     }
 
