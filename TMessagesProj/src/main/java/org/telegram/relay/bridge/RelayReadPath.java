@@ -294,7 +294,7 @@ final class RelayReadPath {
             d.unread_count = unreadCount;
             d.unread_mentions_count = RelayDirectory.mentionCount(snapshot, channel, member);
             d.unread_reactions_count = 0;
-            d.notify_settings = notifySettings(member);
+            d.notify_settings = notifySettings(account.account, row.dialogId, member);
             if (row.dialogId < 0) {
                 d.pts = account.db().pts(RelayDatabase.channelBox(-row.dialogId));
                 d.flags |= TLObject.FLAG_0;
@@ -348,9 +348,17 @@ final class RelayReadPath {
     }
 
     static TLRPC.TL_peerNotifySettings notifySettings(ChannelMember member) {
+        return notifySettings(-1, 0, member);
+    }
+
+    /**
+     * A muted channel is muted until its local timed mute ends when this device muted it for a time (Mattermost has no
+     * timed mute; the plugin unmutes the server then, docs/relay-agent-control.md decision 11), else for good.
+     */
+    static TLRPC.TL_peerNotifySettings notifySettings(int accountNum, long dialogId, ChannelMember member) {
         TLRPC.TL_peerNotifySettings settings = RelayStubs.notifySettings();
         if (member != null && member.isMuted()) {
-            settings.mute_until = Integer.MAX_VALUE;
+            settings.mute_until = RelayNotifications.muteUntilKept(accountNum, dialogId);
             settings.flags |= TLObject.FLAG_2;
         }
         return settings;
@@ -616,7 +624,7 @@ final class RelayReadPath {
             TLRPC.TL_dialog d = new TLRPC.TL_dialog();
             d.peer = directory.peer(channel);
             d.read_outbox_max_id = 1;
-            d.notify_settings = notifySettings(snapshot.members.get(channel.id));
+            d.notify_settings = notifySettings(account.account, directory.dialogId(channel), snapshot.members.get(channel.id));
             d.pts = account.db().pts(RelayDatabase.channelBox(-directory.dialogId(channel)));
             d.flags |= TLObject.FLAG_0;
             res.dialog = d;
@@ -769,7 +777,7 @@ final class RelayReadPath {
         full.read_outbox_max_id = 1;
         full.unread_count = RelayDirectory.unreadCount(snapshot, channel, member);
         full.chat_photo = new TLRPC.TL_photoEmpty();
-        full.notify_settings = notifySettings(member);
+        full.notify_settings = notifySettings(account.account, -full.id, member);
         full.pts = account.db().pts(RelayDatabase.channelBox(full.id));
         full.can_view_participants = true;
         RelayFinding.fillFull(account, channel, full); // A7b: pinned message, purpose/header cache
@@ -801,7 +809,7 @@ final class RelayReadPath {
         full.settings = new TLRPC.TL_peerSettings();
         String dmChannel = directory.any().dmByUser.get(mmId);
         ChannelMember member = dmChannel != null ? directory.any().members.get(dmChannel) : null;
-        full.notify_settings = notifySettings(member);
+        full.notify_settings = notifySettings(account.account, user.id, member);
         full.common_chats_count = 0;
         String about = about(mm);
         if (!about.isEmpty()) {

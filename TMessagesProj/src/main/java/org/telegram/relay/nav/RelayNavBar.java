@@ -25,13 +25,24 @@ public class RelayNavBar extends FrameLayout {
 
     private final MainTabsLayout bar;
     private final RelayAppsButton button;
+    /** The round agent button left of the bar (docs/relay-agent-control.md, "(c)"), or null; GONE takes no room. */
+    private final View leading;
 
     public RelayNavBar(Context context, MainTabsLayout bar, RelayAppsButton button) {
+        this(context, bar, button, null);
+    }
+
+    public RelayNavBar(Context context, MainTabsLayout bar, RelayAppsButton button, View leading) {
         super(context);
         this.bar = bar;
         this.button = button;
+        this.leading = leading;
         setClipToPadding(false);
         setClipChildren(false);
+    }
+
+    private boolean hasLeading() {
+        return leading != null && leading.getVisibility() != View.GONE;
     }
 
     public RelayAppsButton button() {
@@ -41,7 +52,7 @@ public class RelayNavBar extends FrameLayout {
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int width = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
-        int forBar = width - dp(BUTTON_DP) + dp(OVERLAP_DP);
+        int forBar = width - dp(BUTTON_DP) + dp(OVERLAP_DP) - (hasLeading() ? dp(BUTTON_DP) - dp(OVERLAP_DP) : 0);
         bar.setMaxWidth(Math.max(dp(200), Math.min(dp(BAR_MAX_DP), forBar)));
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
     }
@@ -53,9 +64,14 @@ public class RelayNavBar extends FrameLayout {
         int width = right - left - getPaddingLeft() - getPaddingRight();
         int barW = bar.getMeasuredWidth();
         int buttonW = button.getMeasuredWidth();
-        int group = barW + buttonW - dp(OVERLAP_DP);
+        int leadW = hasLeading() ? leading.getMeasuredWidth() - dp(OVERLAP_DP) : 0;
+        int group = leadW + barW + buttonW - dp(OVERLAP_DP);
         int x = getPaddingLeft() + Math.max(0, (width - group) / 2);
         int barBottom = bar.getBottom();
+        if (hasLeading()) {
+            leading.layout(x, barBottom - leading.getMeasuredHeight(), x + leading.getMeasuredWidth(), barBottom);
+            x += leadW;
+        }
         bar.layout(x, barBottom - bar.getMeasuredHeight(), x + barW, barBottom);
         int bx = x + barW - dp(OVERLAP_DP);
         button.layout(bx, barBottom - button.getMeasuredHeight(), bx + buttonW, barBottom);

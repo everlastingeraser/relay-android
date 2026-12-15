@@ -102,6 +102,33 @@ public final class RelayLinks {
         handler = h;
     }
 
+    /**
+     * {@code relay://go?to=…} (docs/relay-agent-control.md, "(b)"): the route agent control's navigation runs, opened as
+     * a tap opens it. Checked before the server links (a host named {@code go} never collides with a server: servers
+     * are dotted hosts or IPs). Installed by {@code org.telegram.relay.agent.RelayAgentNavigation}.
+     */
+    public interface GoHandler {
+        /** True when {@code url} was a relay://go link (opened, or refused when it was a bad one). */
+        boolean open(String url);
+    }
+
+    private static volatile GoHandler goHandler;
+
+    public static void setGoHandler(GoHandler h) {
+        goHandler = h;
+    }
+
+    private static boolean openGo(String url) {
+        GoHandler h = goHandler;
+        return h != null && url != null && h.open(url);
+    }
+
+    /** A link of an account's server built from its parts (agent control resolves channels and DMs as links do). */
+    public static Link link(int account, Route route, String teamName, String value) {
+        RelaySession session = RelaySessionStore.get(account);
+        return new Link(account, session != null ? session.serverUrl : "", route, teamName, value, "");
+    }
+
     // MARK: - entry points
 
     /**
@@ -118,6 +145,9 @@ public final class RelayLinks {
         }
         if ("ton".equals(scheme) || "tonsite".equals(scheme) || "tc".equals(scheme) || "tgb".equals(scheme)) {
             RelayConfig.log(TAG, "ignored " + scheme + " link");
+            return true;
+        }
+        if (SCHEME.equals(scheme) && openGo(uri.toString())) {
             return true;
         }
         if (SCHEME.equals(scheme) || MATTERMOST_SCHEME.equals(scheme) || "http".equals(scheme) || "https".equals(scheme)) {
@@ -145,6 +175,9 @@ public final class RelayLinks {
     public static boolean openFromMessage(Context context, String url) {
         if (!RelayConfig.ENABLED || TextUtils.isEmpty(url)) {
             return false;
+        }
+        if (openGo(url)) {
+            return true;
         }
         final Link link = parse(url);
         if (link == null) {

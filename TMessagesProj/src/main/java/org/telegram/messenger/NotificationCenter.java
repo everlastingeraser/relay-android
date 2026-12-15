@@ -385,6 +385,8 @@ public class NotificationCenter {
     public static final int webBrowserSettingsUpdate = totalEvents++;
     public static final int communityPendingRequestsUpdate = totalEvents++;
     public static final int communitySwitchedCollapsed = totalEvents++;
+    /** Relay agent control (docs/relay-agent-control.md): the person's agent (Settings › Agent) changed; global. */
+    public static final int relayAgentChanged = totalEvents++;
 
     public static boolean alreadyLogged;
 

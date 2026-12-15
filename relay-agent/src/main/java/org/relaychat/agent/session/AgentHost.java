@@ -768,6 +768,15 @@ public final class AgentHost {
         }
     }
 
+    /**
+     * Agent control (docs/relay-agent-control.md): {@code ui_settings_list / _get / _set}, {@code ui_navigate},
+     * {@code ui_screen} act on the app itself, not on a page. Blocking; never on the main thread. A host that sets one
+     * lists the device feature {@code app_control} in its acks.
+     */
+    public interface Control {
+        AgentResult run(AgentCommand command);
+    }
+
     /** The app's state, for what may be claimed now. */
     public interface AppState {
         /** The app is in front (Relay: !ApplicationLoader.mainInterfacePaused). */

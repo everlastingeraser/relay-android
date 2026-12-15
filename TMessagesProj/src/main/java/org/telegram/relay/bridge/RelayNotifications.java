@@ -102,6 +102,63 @@ public final class RelayNotifications {
         return push != null && !push.isEmpty() ? push : "mention";
     }
 
+    // MARK: - Agent control (docs/relay-agent-control.md): Mattermost's notification settings, read and written
+
+    /** The person's {@code notify_props[key]} (cached user; the server's default for an unset key), or null. */
+    public static String userNotifyProp(int accountNum, String key) {
+        RelayAccount account = RelayAccount.get(accountNum);
+        if (account == null) {
+            return null;
+        }
+        User me = account.cachedUser(account.session.userId);
+        String v = me != null && me.notifyProps != null ? me.notifyProps.get(key) : null;
+        if ((v == null || v.isEmpty()) && "push".equals(key)) {
+            return userPushLevel(account);
+        }
+        return v;
+    }
+
+    /** Patches the person's {@code notify_props} ({@code PUT /users/me/patch}), as Mattermost's settings do. Never on the main thread. */
+    public static void setUserNotifyProps(int accountNum, Map<String, String> changes) throws Exception {
+        RelayAccount account = RelayAccount.get(accountNum);
+        if (account == null) {
+            throw new IllegalStateException("no account");
+        }
+        User me = account.client.me();
+        Map<String, String> notify = new HashMap<>(me.notifyProps != null ? me.notifyProps : new HashMap<String, String>());
+        notify.putAll(changes);
+        com.google.gson.JsonObject patch = new com.google.gson.JsonObject();
+        patch.add("notify_props", Json.GSON.toJsonTree(notify));
+        me = account.client.patchMe(patch);
+        account.rememberUser(me);
+        RelayConfig.log(TAG, "notify props: " + changes.keySet());
+    }
+
+    /** A channel's own push level ({@code default}, {@code all}, {@code mention}, {@code none}). */
+    public static String channelPushLevel(int accountNum, String channelId) {
+        RelayAccount account = RelayAccount.get(accountNum);
+        if (account == null) {
+            return null;
+        }
+        String level = memberProps(account, channelId).get("push");
+        return level == null || level.isEmpty() ? "default" : level;
+    }
+
+    /** Sets a channel's push level (the channel member's {@code notify_props.push}). Never on the main thread. */
+    public static void setChannelPushLevel(int accountNum, String channelId, String level) throws Exception {
+        RelayAccount account = RelayAccount.get(accountNum);
+        if (account == null) {
+            throw new IllegalStateException("no account");
+        }
+        Map<String, String> patch = new HashMap<>();
+        patch.put("push", level);
+        account.client.updateChannelNotifyProps(channelId, patch);
+        Map<String, String> props = new HashMap<>(memberProps(account, channelId));
+        props.put("push", level);
+        channelProps.put(account.account + ":" + channelId, props);
+        RelayReadPath.of(account).directory.invalidate();
+    }
+
     // MARK: - Session start (polish 2a)
 
     static final String KV_NOTIFY_SINCE = "notify_since";
@@ -245,16 +302,20 @@ public final class RelayNotifications {
             }
             Map<String, String> props = new HashMap<>(memberProps(account, channelId));
             String markUnread = muted ? "mention" : "all";
-            if (markUnread.equals(props.get("mark_unread"))) {
-                return new TLRPC.TL_boolTrue();
+            // A mute for a time (not «forever», which Telegram writes as Integer.MAX_VALUE): Mattermost has none, so the
+            // local mute keeps its end and the Relay plugin unmutes the server then (docs/relay-agent-control.md,
+            // decision 11). An unmute or a mute for good clears it.
+            boolean timed = muted && isTimed(r.settings.mute_until, now);
+            if (!markUnread.equals(props.get("mark_unread"))) {
+                Map<String, String> patch = new HashMap<>();
+                patch.put("mark_unread", markUnread);
+                account.client.updateChannelNotifyProps(channelId, patch);
+                props.put("mark_unread", markUnread);
+                channelProps.put(account.account + ":" + channelId, props);
+                path.directory.invalidate();
             }
-            Map<String, String> patch = new HashMap<>();
-            patch.put("mark_unread", markUnread);
-            account.client.updateChannelNotifyProps(channelId, patch);
-            props.put("mark_unread", markUnread);
-            channelProps.put(account.account + ":" + channelId, props);
-            path.directory.invalidate();
-            RelayConfig.log(TAG, "channel " + channelId + " " + (muted ? "muted" : "unmuted"));
+            RelayConfig.log(TAG, "channel " + channelId + " " + (muted ? (timed ? "muted until " + r.settings.mute_until : "muted") : "unmuted"));
+            registerMuteEnd(account, channelId, timed ? r.settings.mute_until * 1000L : 0);
             return new TLRPC.TL_boolTrue();
         }
         if (r.peer instanceof TLRPC.TL_inputNotifyUsers || r.peer instanceof TLRPC.TL_inputNotifyChats) {
@@ -275,6 +336,48 @@ public final class RelayNotifications {
             account.rememberUser(me);
         }
         return new TLRPC.TL_boolTrue();
+    }
+
+    /** A mute until a time, not for good (Telegram writes «forever» as Integer.MAX_VALUE; over a year is for good too). */
+    static boolean isTimed(int muteUntil, int now) {
+        return muteUntil > now && muteUntil < Integer.MAX_VALUE - 1 && muteUntil - (long) now < 366L * 86400;
+    }
+
+    /**
+     * {@code PUT /plugins/org.relaychat.browser/v2/mute-until {channel_id, until}} (plugin 0.19.0): the plugin's sweep
+     * sets the member back to {@code mark_unread=all} at {@code untilMs}; 0 clears it. A server without the plugin
+     * answers 404 and nothing else changes. Best effort (bridge thread).
+     */
+    static void registerMuteEnd(RelayAccount account, String channelId, long untilMs) {
+        try {
+            com.google.gson.JsonObject body = new com.google.gson.JsonObject();
+            body.addProperty("channel_id", channelId);
+            body.addProperty("until", untilMs);
+            org.telegram.relay.mattermost.MattermostClient.PluginResponse r = account.client.pluginRaw("PUT", "org.relaychat.browser", "v2/mute-until",
+                    body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8), 10_000);
+            RelayConfig.log(TAG, "mute-until " + channelId + " " + untilMs + ": " + r.statusCode);
+        } catch (Throwable t) {
+            RelayConfig.log(TAG, "mute-until " + channelId + ": " + t.getMessage());
+        }
+    }
+
+    /**
+     * The end of a muted chat as the client should keep it: this device's own timed mute while it runs (the server
+     * only says «muted»), else for good. Any thread.
+     */
+    static int muteUntilKept(int accountNum, long dialogId) {
+        if (accountNum < 0 || dialogId == 0) {
+            return Integer.MAX_VALUE;
+        }
+        try {
+            SharedPreferences prefs = MessagesController.getNotificationsSettings(accountNum);
+            int until = prefs.getInt("notifyuntil_" + dialogId, 0);
+            if (prefs.getInt("notify2_" + dialogId, -1) == 3 && isTimed(until, RelayStubs.now(accountNum))) {
+                return until;
+            }
+        } catch (Throwable ignore) {
+        }
+        return Integer.MAX_VALUE;
     }
 
     private static TLObject getNotifySettings(RelayAccount account, TL_account.getNotifySettings r) throws Exception {
@@ -328,7 +431,7 @@ public final class RelayNotifications {
             TLRPC.TL_peerNotifySettings s = new TLRPC.TL_peerNotifySettings();
             s.flags |= TLObject.FLAG_0 | TLObject.FLAG_2;
             s.show_previews = true;
-            s.mute_until = muted ? Integer.MAX_VALUE : 0;
+            s.mute_until = muted ? muteUntilKept(account.account, org.telegram.messenger.DialogObject.getPeerDialogId(peer.peer)) : 0;
             u.notify_settings = s;
             ArrayList<TLRPC.Update> list = new ArrayList<>();
             list.add(u);

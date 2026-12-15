@@ -31,6 +31,7 @@ public class RelayAgentProgressActivity extends UniversalFragment {
     private static final int ID_AFTER_COLLAPSE = 40;
     private static final int ID_AFTER_REMOVE = 41;
     private static final int ID_DETAILS = 50;
+    private static final int ID_AGENT = 60;
 
     static boolean russian() {
         java.util.Locale locale = LocaleController.getInstance().getCurrentLocale();
@@ -111,6 +112,9 @@ public class RelayAgentProgressActivity extends UniversalFragment {
         items.add(UItem.asCheck(ID_DETAILS, ru ? "Технические детали" : "Technical details").setChecked(RelayAgentProgressPrefs.showDetails()));
         items.add(UItem.asShadow(ru ? "Под каждым шагом в развёрнутом списке — инструмент и его параметры."
                 : "Under each step in the expanded list: the tool and its arguments."));
+        // Agent control (docs/relay-agent-control.md): which bot the agent button and «Спросить» open.
+        items.add(UItem.asButton(ID_AGENT, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayAgentPage)));
+        items.add(UItem.asShadow(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayAgentPageInfo)));
     }
 
     @Override
@@ -127,6 +131,7 @@ public class RelayAgentProgressActivity extends UniversalFragment {
             case ID_AFTER_COLLAPSE: RelayAgentProgressPrefs.setKeepAfterAnswer(true); break;
             case ID_AFTER_REMOVE: RelayAgentProgressPrefs.setKeepAfterAnswer(false); break;
             case ID_DETAILS: RelayAgentProgressPrefs.setShowDetails(!RelayAgentProgressPrefs.showDetails()); break;
+            case ID_AGENT: presentFragment(new RelayAgentSettingsActivity()); return;
             default: return;
         }
         if (listView != null && listView.adapter != null) listView.adapter.update(true);

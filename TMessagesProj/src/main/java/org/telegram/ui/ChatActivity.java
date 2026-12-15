@@ -32088,6 +32088,7 @@ public class ChatActivity extends BaseFragment implements
                 // Relay: no Telegram-only message actions (report, translate, stickers/GIFs, gifts, …).
                 org.telegram.relay.RelayFeatures.filterMessageOptions(options, items, icons);
                 org.telegram.relay.ui.RelayThreadsUi.addMessageOptions(this, selectedObject, options, items, icons); // A7a: Follow / Unfollow Thread
+                org.telegram.relay.agent.RelayAgentSheet.addMessageOption(this, selectedObject, options, items, icons); // Relay agent control: «Спросить Виталика»
             }
 
             if (options.isEmpty() && optionsView == null) {
@@ -34457,6 +34458,13 @@ public class ChatActivity extends BaseFragment implements
             selectedObjectToEditCaption = null;
             closeMenu(true);
             AndroidUtilities.runOnUIThread(() -> relayStartSelection(target), 220);
+            return;
+        }
+        if (org.telegram.relay.agent.RelayAgentSheet.handleMessageOption(this, option, selectedObject)) { // Relay agent control
+            selectedObject = null;
+            selectedObjectGroup = null;
+            selectedObjectToEditCaption = null;
+            closeMenu(true);
             return;
         }
         if (org.telegram.relay.ui.RelayThreadsUi.handleMessageOption(this, option, selectedObject)) { // Relay A7a

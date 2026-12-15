@@ -216,6 +216,17 @@ public class RelayStatusActivity extends UniversalFragment {
         return false;
     }
 
+    /** Agent control: the end of Do Not Disturb for {@code 30m}, {@code 1h}, {@code 2h}, {@code tomorrow} (the menu's rows), else 0. */
+    public static long dndEndForPreset(String preset) {
+        switch (preset == null ? "" : preset) {
+            case "30m": return dndEndFor(ID_DND_30M);
+            case "1h": return dndEndFor(ID_DND_1H);
+            case "2h": return dndEndFor(ID_DND_2H);
+            case "tomorrow": return dndEndFor(ID_DND_TOMORROW);
+            default: return 0;
+        }
+    }
+
     static long dndEndFor(int id) {
         long now = System.currentTimeMillis() / 1000;
         switch (id) {
