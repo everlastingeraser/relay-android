@@ -39,6 +39,13 @@ class TelegramBuildAppPlugin : Plugin<Project> {
                     },
                     project.fileTree("src/main/res") {
                         include("values-*/strings.xml")
+                    },
+                    // Relay: Telegram's official language packs, bundled instead of downloaded
+                    // (docs/relay/LOCALIZATION.md). Outside res, so aapt never sees them; added last, so
+                    // for a key in both the pack wins over Telegram's small res/values-<lang> subset
+                    // (TelegramStringsTask: a later file wins). Relay's own strings are not in the pack.
+                    telegramModule.fileTree("src/main/relay-langpacks") {
+                        include("values-*/strings.xml")
                     }
                 )
 

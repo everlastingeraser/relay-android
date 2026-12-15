@@ -1,6 +1,5 @@
 package org.telegram.relay.agent;
 
-import org.relaychat.agent.cloud.CloudRoutes;
 import org.relaychat.agent.cloud.CloudWire;
 
 import java.util.ArrayList;
@@ -22,7 +21,7 @@ public final class RelayCloudSettings {
         /** "Not available on this server", "Not enabled for your account", "Turned on by your administrator", or null. */
         public String note;
         public String tier = "auto";
-        public String status = "Off";
+        public String status = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudStatusOff);
         public List<String> keptOnPhone = new ArrayList<String>();
     }
 
@@ -30,7 +29,7 @@ public final class RelayCloudSettings {
         State s = new State();
         RelayCloudHandoff h = RelayCloudHandoff.of(account);
         if (h == null) {
-            s.note = "Not available on this server";
+            s.note = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudNotAvailable);
             return s;
         }
         CloudWire.SettingsCache c = h.cache();
@@ -38,18 +37,18 @@ public final class RelayCloudSettings {
         boolean allowed = c.config != null && c.config.allowed && !Boolean.FALSE.equals(c.settings.allowed);
         s.usable = available && allowed;
         s.enabled = c.settings.enabled && s.usable;
-        if (!available) s.note = "Not available on this server";
-        else if (!allowed) s.note = "Not enabled for your account";
-        else if (c.settings.adminOn && !c.settings.setByPerson) s.note = "Turned on by your administrator";
+        if (!available) s.note = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudNotAvailable);
+        else if (!allowed) s.note = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudNotAllowed);
+        else if (c.settings.adminOn && !c.settings.setByPerson) s.note = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudAdminOn);
         s.tier = c.settings.tier;
-        s.status = h.statusLine();
+        s.status = h.statusLineShown();
         s.keptOnPhone = new ArrayList<String>(c.settings.keptOnPhone);
         return s;
     }
 
     public static String statusLine(int account) {
         RelayCloudHandoff h = RelayCloudHandoff.of(account);
-        return h != null ? h.statusLine() : CloudRoutes.statusLine(false, false, null);
+        return h != null ? h.statusLineShown() : RelayCloudHandoff.statusLineShown(false, false, null);
     }
 
     public interface Done {
@@ -61,7 +60,7 @@ public final class RelayCloudSettings {
     public static void refresh(int account, final Done done) {
         final RelayCloudHandoff h = RelayCloudHandoff.of(account);
         if (h == null) {
-            if (done != null) done.done("Not available on this server");
+            if (done != null) done.done(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudNotAvailable));
             return;
         }
         background(new Runnable() {
@@ -77,7 +76,7 @@ public final class RelayCloudSettings {
     public static void update(int account, final Boolean enabled, final String tier, final List<String> keptOnPhone, final Done done) {
         final RelayCloudHandoff h = RelayCloudHandoff.of(account);
         if (h == null) {
-            if (done != null) done.done("Not available on this server");
+            if (done != null) done.done(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudNotAvailable));
             return;
         }
         background(new Runnable() {
@@ -85,7 +84,7 @@ public final class RelayCloudSettings {
             public void run() {
                 String[] error = new String[1];
                 CloudWire.Settings s = h.putSettings(enabled, tier, keptOnPhone, error);
-                finish(done, s == null ? (error[0] != null ? error[0] : "It did not work.") : null);
+                finish(done, s == null ? (error[0] != null ? error[0] : org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudErrorGeneric)) : null);
             }
         });
     }

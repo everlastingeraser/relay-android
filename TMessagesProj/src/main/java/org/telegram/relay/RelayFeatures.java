@@ -211,8 +211,7 @@ public final class RelayFeatures {
         "FeaturedStickersActivity",
         "FilterChatlistActivity",
         "GroupStickersActivity",
-        // Polish 2b: English only (no language packs) and no Telegram translation.
-        "LanguageSelectActivity",
+        // No Telegram translation. (Settings › Language is back: English and Russian, docs/relay/LOCALIZATION.md.)
         "RestrictedLanguagesSelectActivity",
     };
 

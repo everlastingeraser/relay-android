@@ -244,8 +244,8 @@ def scenario_settings(d, check, user):
     check.ok("settings shows the server row", "Server" in texts and any("localhost:8065" in t for t in texts))
     for row in ("Chat Settings", "Notifications", "Data and Storage", "Passcode Lock", "About Relay", "Log Out"):
         check.ok("settings has '%s'" % row, row in texts)
-    # Polish 2b: English only (docs/relay/LOCALIZATION.md), so no Language row.
-    check.ok("settings has no Language row", "Language" not in texts)
+    # English and Russian (docs/relay/LOCALIZATION.md): the Language row is back.
+    check.ok("settings has the Language row", "Language" in texts)
     check.ok("settings footer says Relay for Android", any(t.startswith("Relay for Android") for t in texts), str([t for t in texts if "Android" in t]))
     check.ok("no Privacy / Folders rows", "Privacy and Security" not in texts and "Chat Folders" not in texts)
 

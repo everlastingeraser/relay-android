@@ -4846,7 +4846,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             } else if (id == WebActionBar.relay_clear_history_item) { // Relay: the browsing context and Telegram's history
                 org.telegram.relay.agent.RelayAgentHooks.onClearBrowsingHistory(ArticleViewer.this);
                 BulletinFactory.of(pages[0].isWeb() ? pages[0].webViewContainer : pages[0], getResourcesProvider())
-                        .createSimpleBulletin(R.raw.chats_infotip, "Browsing history cleared. Bots no longer see the pages you visited.").show();
+                        .createSimpleBulletin(R.raw.chats_infotip, LocaleController.getString(R.string.RelayBrowsingHistoryCleared)).show();
             } else if (id == WebActionBar.history_item) {
                 BaseFragment.BottomSheetParams params = new BaseFragment.BottomSheetParams();
                 params.transitionFromLeft = true;

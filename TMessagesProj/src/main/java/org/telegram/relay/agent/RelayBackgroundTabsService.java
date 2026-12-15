@@ -21,6 +21,7 @@ import org.relaychat.agent.android.apps.BackgroundTabPages;
 import org.relaychat.agent.apps.Util;
 import org.relaychat.agent.helpers.BackgroundTabs;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.LaunchActivity;
 
@@ -249,7 +250,7 @@ public class RelayBackgroundTabsService extends Service {
             b.setSmallIcon(R.drawable.player)
                     .setContentTitle(title != null && !title.isEmpty() ? title : v.label)
                     .setContentText(artist != null && !artist.isEmpty() ? artist + " · " + app : app + " · " + v.label)
-                    .setSubText(count > 1 ? count + " background tabs" : null)
+                    .setSubText(count > 1 ? LocaleController.formatPluralString("RelayBackgroundTabsCount", count) : null)
                     .setContentIntent(content)
                     .setOngoing(true)
                     .setShowWhen(false)
@@ -257,11 +258,11 @@ public class RelayBackgroundTabsService extends Service {
                     .setVisibility(Notification.VISIBILITY_PUBLIC)
                     .setStyle(style)
                     .setDeleteIntent(action(ACTION_STOP, 5));
-            if (previous) b.addAction(new Notification.Action.Builder(R.drawable.ic_action_previous, "Previous", action(ACTION_PREVIOUS, 2)).build());
+            if (previous) b.addAction(new Notification.Action.Builder(R.drawable.ic_action_previous, LocaleController.getString(R.string.RelayBackgroundPrevious), action(ACTION_PREVIOUS, 2)).build());
             b.addAction(new Notification.Action.Builder(v.playing ? R.drawable.ic_action_pause : R.drawable.ic_action_play,
-                    v.playing ? "Pause" : "Play", action(ACTION_TOGGLE, 3)).build());
-            if (next) b.addAction(new Notification.Action.Builder(R.drawable.ic_action_next, "Next", action(ACTION_NEXT, 4)).build());
-            b.addAction(new Notification.Action.Builder(R.drawable.msg_cancel, "Stop", stop).build());
+                    v.playing ? LocaleController.getString(R.string.RelayBackgroundPause) : LocaleController.getString(R.string.RelayBackgroundPlay), action(ACTION_TOGGLE, 3)).build());
+            if (next) b.addAction(new Notification.Action.Builder(R.drawable.ic_action_next, LocaleController.getString(R.string.RelayBackgroundNext), action(ACTION_NEXT, 4)).build());
+            b.addAction(new Notification.Action.Builder(R.drawable.msg_cancel, LocaleController.getString(R.string.RelayAgentStop), stop).build());
             Bitmap art = artworkFor(v);
             if (art != null) b.setLargeIcon(art);
             return b.build();
@@ -271,16 +272,16 @@ public class RelayBackgroundTabsService extends Service {
             if (session.isActive()) session.setActive(false);
         } catch (Throwable ignore) {
         }
-        String label = v != null ? v.label : "a page";
+        String label = v != null ? v.label : LocaleController.getString(R.string.RelayAgentAPage);
         androidx.core.app.NotificationCompat.Builder b = new androidx.core.app.NotificationCompat.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.notification)
-                .setContentTitle("Relay keeps " + label + " open")
-                .setContentText(count > 1 ? app + " · " + count + " background tabs" : app + " · background tab")
+                .setContentTitle(LocaleController.formatString(R.string.RelayBackgroundKeepsOpen, label))
+                .setContentText(app + " · " + LocaleController.formatPluralString("RelayBackgroundTabsCountLower", count))
                 .setContentIntent(content)
                 .setOngoing(true)
                 .setShowWhen(false)
                 .setPriority(androidx.core.app.NotificationCompat.PRIORITY_LOW)
-                .addAction(R.drawable.msg_cancel, "Stop", stop);
+                .addAction(R.drawable.msg_cancel, LocaleController.getString(R.string.RelayAgentStop), stop);
         return b.build();
     }
 
@@ -313,7 +314,7 @@ public class RelayBackgroundTabsService extends Service {
             session.setPlaybackState(new PlaybackStateCompat.Builder()
                     .setState(v.playing ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED, position, v.playing ? 1f : 0f)
                     .setActions(actions)
-                    .addCustomAction(new PlaybackStateCompat.CustomAction.Builder(CUSTOM_STOP, "Stop", R.drawable.msg_cancel).build())
+                    .addCustomAction(new PlaybackStateCompat.CustomAction.Builder(CUSTOM_STOP, LocaleController.getString(R.string.RelayAgentStop), R.drawable.msg_cancel).build())
                     .build());
             session.setActive(true);
         } catch (Throwable e) {
@@ -377,8 +378,8 @@ public class RelayBackgroundTabsService extends Service {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm.getNotificationChannel(CHANNEL) == null) {
-            NotificationChannel ch = new NotificationChannel(CHANNEL, "Background tabs", NotificationManager.IMPORTANCE_LOW);
-            ch.setDescription("Bot apps' pages Relay keeps open: music playing, a session kept");
+            NotificationChannel ch = new NotificationChannel(CHANNEL, LocaleController.getString(R.string.RelayBackgroundTabs), NotificationManager.IMPORTANCE_LOW);
+            ch.setDescription(LocaleController.getString(R.string.RelayBackgroundTabsChannelInfo));
             ch.setShowBadge(false);
             nm.createNotificationChannel(ch);
         }

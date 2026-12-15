@@ -3,6 +3,8 @@ package org.telegram.relay.ui;
 import android.content.Context;
 import android.view.View;
 
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.R;
 import org.telegram.relay.agent.RelayCloudSettings;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.Components.BulletinFactory;
@@ -14,6 +16,8 @@ import org.telegram.ui.Components.UniversalFragment;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.telegram.messenger.LocaleController.getString;
+
 /**
  * Settings › Cloud browser (docs relay-cloud-handoff.md, "What the person sees"; docs/relay/AGENT-CLOUD.md): the
  * switch (off by default; disabled with "Not available on this server" / "Not enabled for your account" after
@@ -21,8 +25,6 @@ import java.util.List;
  * the sites kept on the phone. The setting lives on the server ({@code GET/PUT /v2/cloud/settings}).
  */
 public class RelayCloudBrowserActivity extends UniversalFragment {
-    static final String PARAGRAPH = "When you close Relay, pages an agent is working on keep running in the cloud, and come back when you return. "
-            + "Your sign-ins for those sites are copied to the cloud browser while it holds the page.";
 
     private static final int ID_SWITCH = 1;
     private static final int ID_AUTO = 2;
@@ -66,7 +68,7 @@ public class RelayCloudBrowserActivity extends UniversalFragment {
 
     @Override
     protected CharSequence getTitle() {
-        return "Cloud browser";
+        return getString(R.string.RelayCloudBrowser);
     }
 
     @Override
@@ -101,23 +103,23 @@ public class RelayCloudBrowserActivity extends UniversalFragment {
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         RelayCloudSettings.State s = state != null ? state : RelayCloudSettings.state(currentAccount);
-        items.add(UItem.asCheck(ID_SWITCH, "Cloud browser").setChecked(s.enabled).setEnabled(s.usable && !busy));
-        items.add(UItem.asShadow((s.note != null ? s.note + ". " : "") + PARAGRAPH));
-        items.add(UItem.asHeader("Engine"));
+        items.add(UItem.asCheck(ID_SWITCH, getString(R.string.RelayCloudBrowser)).setChecked(s.enabled).setEnabled(s.usable && !busy));
+        items.add(UItem.asShadow((s.note != null ? s.note + ". " : "") + getString(R.string.RelayCloudBrowserInfo)));
+        items.add(UItem.asHeader(getString(R.string.RelayCloudEngine)));
         // Plain radio rows (asRadio with a value draws the value over the title), the explanation below the group as
         // on iOS.
-        items.add(UItem.asRadio(ID_AUTO, "Automatic").setChecked("auto".equals(s.tier)).setEnabled(s.usable));
-        items.add(UItem.asRadio(ID_STANDARD, "Standard").setChecked("standard".equals(s.tier)).setEnabled(s.usable));
-        items.add(UItem.asRadio(ID_RELIABLE, "Reliable").setChecked("reliable".equals(s.tier)).setEnabled(s.usable));
-        items.add(UItem.asShadow("Automatic uses Standard, and Reliable for a site that did not stay signed in on Standard before."));
-        items.add(UItem.asButton(ID_STATUS, "Status", s.status));
+        items.add(UItem.asRadio(ID_AUTO, getString(R.string.RelayCloudEngineAuto)).setChecked("auto".equals(s.tier)).setEnabled(s.usable));
+        items.add(UItem.asRadio(ID_STANDARD, getString(R.string.RelayCloudEngineStandard)).setChecked("standard".equals(s.tier)).setEnabled(s.usable));
+        items.add(UItem.asRadio(ID_RELIABLE, getString(R.string.RelayCloudEngineReliable)).setChecked("reliable".equals(s.tier)).setEnabled(s.usable));
+        items.add(UItem.asShadow(getString(R.string.RelayCloudEngineInfo)));
+        items.add(UItem.asButton(ID_STATUS, getString(R.string.RelayCloudStatus), s.status));
         items.add(UItem.asShadow(null));
-        items.add(UItem.asHeader("Sites kept on the phone"));
+        items.add(UItem.asHeader(getString(R.string.RelayCloudKeptHeader)));
         for (int i = 0; i < s.keptOnPhone.size(); i++) {
-            items.add(UItem.asButton(ID_KEPT_BASE + i, s.keptOnPhone.get(i), "Remove"));
+            items.add(UItem.asButton(ID_KEPT_BASE + i, s.keptOnPhone.get(i), getString(R.string.RelayCloudKeptRemove)));
         }
-        items.add(UItem.asShadow(s.keptOnPhone.isEmpty() ? "None. Use Keep on phone in a task's menu to keep a site's pages on this phone."
-                : "Agent pages of these sites never move to the cloud. Tap a site to remove it."));
+        items.add(UItem.asShadow(s.keptOnPhone.isEmpty() ? getString(R.string.RelayCloudKeptNone)
+                : getString(R.string.RelayCloudKeptInfo)));
     }
 
     @Override
@@ -138,8 +140,8 @@ public class RelayCloudBrowserActivity extends UniversalFragment {
             final String site = state.keptOnPhone.get(item.id - ID_KEPT_BASE);
             AlertDialog dialog = new AlertDialog.Builder(getContext(), getResourceProvider())
                     .setTitle(site)
-                    .setMessage("Let " + site + "'s agent pages move to the cloud again?")
-                    .setPositiveButton("Remove", new AlertDialog.OnButtonClickListener() {
+                    .setMessage(LocaleController.formatString(R.string.RelayCloudKeptRemoveConfirm, site))
+                    .setPositiveButton(getString(R.string.RelayCloudKeptRemove), new AlertDialog.OnButtonClickListener() {
                         @Override
                         public void onClick(AlertDialog d, int which) {
                             List<String> kept = new ArrayList<String>(state.keptOnPhone);
@@ -147,7 +149,7 @@ public class RelayCloudBrowserActivity extends UniversalFragment {
                             put(null, null, kept);
                         }
                     })
-                    .setNegativeButton("Cancel", null)
+                    .setNegativeButton(getString(R.string.Cancel), null)
                     .create();
             showDialog(dialog);
         }

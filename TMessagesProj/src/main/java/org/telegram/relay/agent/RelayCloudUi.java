@@ -62,7 +62,7 @@ final class RelayCloudUi {
         final String site = row.host;
         List<String> titles = new ArrayList<String>();
         List<Runnable> picks = new ArrayList<Runnable>();
-        titles.add("Watch");
+        titles.add(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudWatch));
         picks.add(new Runnable() {
             @Override
             public void run() {
@@ -70,7 +70,7 @@ final class RelayCloudUi {
                 watch(account, key);
             }
         });
-        titles.add("Bring back to phone");
+        titles.add(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudBringBackToPhone));
         picks.add(new Runnable() {
             @Override
             public void run() {
@@ -83,7 +83,7 @@ final class RelayCloudUi {
                 });
             }
         });
-        titles.add("Keep on phone");
+        titles.add(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudKeepOnPhone));
         picks.add(new Runnable() {
             @Override
             public void run() {
@@ -96,7 +96,7 @@ final class RelayCloudUi {
                 });
             }
         });
-        titles.add("Stop " + row.who());
+        titles.add(org.telegram.messenger.LocaleController.formatString(org.telegram.messenger.R.string.RelayCloudStopWho, row.who()));
         picks.add(new Runnable() {
             @Override
             public void run() {
@@ -134,12 +134,12 @@ final class RelayCloudUi {
         image.setAdjustViewBounds(true);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         image.setMinimumHeight(AndroidUtilities.dp(240));
-        image.setContentDescription("The page in the cloud (read-only)");
+        image.setContentDescription(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudWatchA11y));
         AlertDialog.Builder b = new AlertDialog.Builder(activity);
-        b.setTitle(t.label() + " · in the cloud");
-        b.setMessage(t.site + (t.handover != null && !TextUtils.isEmpty(t.handover.message) ? "\nNeeds you: " + t.handover.message : ""));
+        b.setTitle(org.telegram.messenger.LocaleController.formatString(org.telegram.messenger.R.string.RelayCloudWatchTitle, t.label()));
+        b.setMessage(t.site + (t.handover != null && !TextUtils.isEmpty(t.handover.message) ? "\n" + org.telegram.messenger.LocaleController.formatString(org.telegram.messenger.R.string.RelayCloudNeedsYou, t.handover.message) : ""));
         b.setView(image);
-        b.setPositiveButton("Bring back", new AlertDialog.OnButtonClickListener() {
+        b.setPositiveButton(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudBringBack), new AlertDialog.OnButtonClickListener() {
             @Override
             public void onClick(AlertDialog dialog, int which) {
                 c.later("bring back", new Runnable() {
@@ -150,7 +150,7 @@ final class RelayCloudUi {
                 });
             }
         });
-        b.setNeutralButton("Stop", new AlertDialog.OnButtonClickListener() {
+        b.setNeutralButton(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudStop), new AlertDialog.OnButtonClickListener() {
             @Override
             public void onClick(AlertDialog dialog, int which) {
                 c.later("stop", new Runnable() {
@@ -161,7 +161,7 @@ final class RelayCloudUi {
                 });
             }
         });
-        b.setNegativeButton("Close", null);
+        b.setNegativeButton(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.Close), null);
         final AlertDialog dialog = b.create();
         watching = dialog;
         dialog.show();
@@ -209,10 +209,10 @@ final class RelayCloudUi {
                 + ".t{flex:1;line-height:1.35}a.b{background:#2481cc;color:#fff;text-decoration:none;padding:9px 14px;border-radius:9px;font-weight:600;white-space:nowrap}"
                 + "p{padding:16px;color:#666;font-size:14px}"
                 + "@media (prefers-color-scheme:dark){body{background:#111;color:#eee}.strip{background:#1c1c1e;border-color:#333}p{color:#aaa}}</style></head><body>"
-                + "<div class=strip><div class=t>☁ <b>" + esc(bot) + "</b> is using <b>" + esc(site) + "</b> in the cloud</div>"
-                + (link != null ? "<a class=b href=\"" + esc(link) + "\">Use here</a>" : "") + "</div>"
-                + (link != null ? "<p>The page loads here after Use here brings " + esc(site) + " back to this phone. " + esc(bot) + "'s task there moves back with it.</p>"
-                : "<p>" + esc(site) + " is in use in the cloud right now; this page waits until it is back on this phone.</p>")
+                + "<div class=strip><div class=t>☁ " + org.telegram.messenger.LocaleController.formatString(org.telegram.messenger.R.string.RelayCloudLeaseUsing, "<b>" + esc(bot) + "</b>", "<b>" + esc(site) + "</b>") + "</div>"
+                + (link != null ? "<a class=b href=\"" + esc(link) + "\">" + esc(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayCloudUseHere)) + "</a>" : "") + "</div>"
+                + (link != null ? "<p>" + esc(org.telegram.messenger.LocaleController.formatString(org.telegram.messenger.R.string.RelayCloudLeaseUseHereInfo, site, bot)) + "</p>"
+                : "<p>" + esc(org.telegram.messenger.LocaleController.formatString(org.telegram.messenger.R.string.RelayCloudLeaseWaiting, site)) + "</p>")
                 + "</body></html>";
     }
 

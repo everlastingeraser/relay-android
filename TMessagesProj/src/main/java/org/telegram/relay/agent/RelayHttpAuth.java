@@ -143,17 +143,17 @@ final class RelayHttpAuth {
         int pad = AndroidUtilities.dp(24);
         box.setPadding(pad, AndroidUtilities.dp(4), pad, 0);
         TextView message = new TextView(activity);
-        message.setText(prompt.host + " asks for a user name and password" + (prompt.realm.isEmpty() ? "." : " (“" + prompt.realm + "”)."));
+        message.setText(prompt.realm.isEmpty() ? org.telegram.messenger.LocaleController.formatString(org.telegram.messenger.R.string.RelayHttpAuthAsks, prompt.host) : org.telegram.messenger.LocaleController.formatString(org.telegram.messenger.R.string.RelayHttpAuthAsksRealm, prompt.host, prompt.realm));
         message.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
         message.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         box.addView(message);
-        prompt.user = field(activity, "User Name");
+        prompt.user = field(activity, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayHttpAuthUserName));
         // No capitals, no corrections, no suggestions: a user name is typed as is.
         prompt.user.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         prompt.user.setTypeface(android.graphics.Typeface.DEFAULT); // the visible-password variation would make it monospaced
         prompt.user.setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         if (android.os.Build.VERSION.SDK_INT >= 26) prompt.user.setAutofillHints(View.AUTOFILL_HINT_USERNAME);
-        prompt.password = field(activity, "Password");
+        prompt.password = field(activity, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayPasswordField));
         prompt.password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         prompt.password.setTypeface(android.graphics.Typeface.DEFAULT);
         prompt.password.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
@@ -173,10 +173,10 @@ final class RelayHttpAuth {
         box.addView(prompt.password, lp2);
 
         AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle("Sign in to " + prompt.host)
+                .setTitle(org.telegram.messenger.LocaleController.formatString(org.telegram.messenger.R.string.RelayHttpAuthTitle, prompt.host))
                 .setView(box)
-                .setPositiveButton("Sign In", (d, which) -> prompt.proceed(prompt.user.getText().toString(), prompt.password.getText().toString()))
-                .setNegativeButton("Cancel", (d, which) -> prompt.cancel())
+                .setPositiveButton(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.RelayHttpAuthSignIn), (d, which) -> prompt.proceed(prompt.user.getText().toString(), prompt.password.getText().toString()))
+                .setNegativeButton(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.Cancel), (d, which) -> prompt.cancel())
                 .create();
         dialog.setOnDismissListener(d -> prompt.cancel());
         dialog.setCanceledOnTouchOutside(false);

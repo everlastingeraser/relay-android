@@ -565,6 +565,14 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
         });
     }
 
+    /** Telegram's translation section; Relay has no translation (RelayFeatures.TRANSLATE), only the language list. */
+    private boolean relayTranslationRows() {
+        if (org.telegram.relay.RelayConfig.ENABLED && !org.telegram.relay.RelayFeatures.TRANSLATE) {
+            return false;
+        }
+        return getMessagesController().isTranslationsManualEnabled() || getMessagesController().isTranslationsAutoEnabled();
+    }
+
     private boolean getContextValue() {
         return getMessagesController().getTranslateController().isContextTranslateEnabled();
     }
@@ -618,7 +626,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
             } else {
                 int count = 0;
                 count++;
-                if (getMessagesController().isTranslationsManualEnabled() || getMessagesController().isTranslationsAutoEnabled()) {
+                if (relayTranslationRows()) {
                     count++;
                     if (getMessagesController().isTranslationsManualEnabled()) {
                         count++;
@@ -805,7 +813,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
                 }
                 case VIEW_TYPE_HEADER: {
                     HeaderCell header = (HeaderCell) holder.itemView;
-                    header.setText(position == 0 && (getMessagesController().isTranslationsManualEnabled() || getMessagesController().isTranslationsAutoEnabled()) ? LocaleController.getString(R.string.TranslateMessages) : LocaleController.getString(R.string.Language));
+                    header.setText(position == 0 && relayTranslationRows() ? LocaleController.getString(R.string.TranslateMessages) : LocaleController.getString(R.string.Language));
                     break;
                 }
             }
@@ -817,7 +825,7 @@ public class LanguageSelectActivity extends BaseFragment implements Notification
             if (search) {
                 return VIEW_TYPE_LANGUAGE;
             } else {
-                if (getMessagesController().isTranslationsManualEnabled() || getMessagesController().isTranslationsAutoEnabled()) {
+                if (relayTranslationRows()) {
                     settingsFromPosition = position - i;
                     if (i-- == 0) return VIEW_TYPE_HEADER;
                     if (getMessagesController().isTranslationsManualEnabled()) {

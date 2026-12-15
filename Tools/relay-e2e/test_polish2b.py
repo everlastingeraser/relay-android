@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """Relay for Android, polish 2b e2e test (UI, languages, branding) against the local Mattermost.
 
-    RELAY_SERIAL=emulator-5556 RELAY_APK=<apk> python3 Tools/relay-e2e/test_polish2b.py [--no-install] [--user carol]
+    RELAY_SERIAL=emulator-5556 RELAY_APK=<apk> python3 Tools/relay-e2e/test_polish2b.py [--no-install] [--user alice] [--peer bob]
 
-carol (default) uses the app; bob acts over REST.
+--user (alice) uses the app; --peer (bob) acts over REST.
 
   1. Login screen: the controls have readable labels ("Server address", "Connect") and stable resource ids.
-  2. Languages (docs/relay/LOCALIZATION.md): English is the only language. Settings has no Language row and Settings
-     search finds none. The app is switched to each language Android could ask for (per-app locale de, ar, ru; a
-     `language=de` left in the app's settings by an older build) and back; every time the chat list, a chat,
-     Settings and the attach menu are fully English (no German/Arabic/Russian words, Latin digits, left-to-right),
-     the All Chats tab keeps its unread counter, and a photo preview says "Photo".
+  2. Languages (docs/relay/LOCALIZATION.md): English and Russian. Settings has the Language row and Settings search
+     finds it (no translation rows); the list holds English and Русский only, without Telegram's translation section.
+     Picking Русский turns the app Russian at once and English turns it back (chat list, Settings, a chat, the attach
+     menu: Russian words, no English UI words left; the Town Square header's member count in its Russian plural form).
+     With the choice forgotten the app follows the device: per-app locale ru-RU → Russian, de-DE and ar → English (no
+     German/Arabic words, Latin digits, left-to-right, the All Chats counter, "Photo" previews); the `language=en` an
+     English-only build stored is forgotten once (then ru-RU gives Russian); a `language=de` an older build left gives
+     English.
   3. Telegram leftovers: no "Telegram" on the screens walked (chat list, search, chat, menus, attach menu, file
      picker, photo viewer menu, pin dialog, Chat Settings, Notifications, Data and Storage, Storage Usage, Devices,
      Power Saving, Log Out screen, passcode intro and lock screen); "Unlock to use Relay"; the photo
@@ -192,8 +195,22 @@ def relaunch(d):
 
 # MARK: - 2. languages
 
-def settings_texts(d):
-    if not to_tab(d, "Settings"):
+# Russian (docs/relay/LOCALIZATION.md): Telegram's official pack, bundled, plus Relay's own strings.
+RUSSIAN = {
+    "chatlist": ["Все чаты", "Поиск чатов"],
+    "settings": ["Настройки чатов", "Данные и память", "Выход", "Язык", "Сервер", "О Relay", "Сохранённые"],
+    "composer": "Сообщение",
+    "attach": ["Файл"],
+    "photo": "Фотография",
+}
+# English words that must not be left in the Russian chat list and Settings.
+ENGLISH_LEFT = ["All Chats", "Search Chats", "Chat Settings", "Data and Storage", "Log Out", "Language", "Saved Posts",
+                "About Relay", "Server", "Notifications and Sounds", "Devices", "Power Saving"]
+CYRILLIC = re.compile(r"[А-Яа-яЁё]")
+
+
+def settings_texts(d, tab="Settings"):
+    if not to_tab(d, tab):
         return []
     time.sleep(1.5)
     texts = texts_of(d)
@@ -207,11 +224,57 @@ def settings_texts(d):
     return texts
 
 
+def wait_any_chat_list(d, timeout=40):
+    """The chat list in English or Russian (relaunch() waits for the English one only)."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        nodes = d.dump()
+        texts = d.screen_texts(nodes)
+        if "Search Chats" in texts or "Поиск чатов" in texts:
+            return nodes
+        time.sleep(1)
+    return None
+
+
+def relaunch_any(d):
+    d.force_stop()
+    d.launch()
+    nodes = wait_any_chat_list(d)
+    time.sleep(3)
+    return nodes
+
+
+def open_language_screen(d, russian=False):
+    """Settings › Language; the screen's texts, or None."""
+    to_tab(d, "Настройки" if russian else "Settings")
+    time.sleep(1)
+    for _ in range(3):
+        row = d.find(text="Язык" if russian else "Language")
+        if row is not None:
+            d.tap_node(row)
+            time.sleep(2)
+            return texts_of(d)
+        a6.scroll_down(d)
+    return None
+
+
+def pick_language(d, check, name, russian_now):
+    texts = open_language_screen(d, russian=russian_now)
+    if texts is None:
+        check.ok("Settings › Language opens (%s)" % ("ru" if russian_now else "en"), False)
+        return False
+    if a6.tap_text(d, name) is None:
+        check.ok("Language list has %s" % name, False, str(texts[:12]))
+        return False
+    time.sleep(2.5)  # Telegram re-applies the strings and rebuilds the screens (reloadInterface)
+    return True
+
+
 def scenario_language_settings(d, check):
     texts = settings_texts(d)
     shot(d, "settings")
-    check.ok("Settings has no Language row", texts and "Language" not in texts and not any(t.startswith("Language\n") for t in texts),
-             str([t for t in texts if "anguage" in t]))
+    check.ok("Settings has the Language row, English", any(t == "Language" or t.startswith("Language\n") for t in texts) and "English" in texts,
+             str([t for t in texts if "anguage" in t or t == "English"]))
     if a6.tap_desc(d, "Search"):
         field = [n for n in d.dump() if n.cls.endswith("EditText")]
         if field:
@@ -221,9 +284,17 @@ def scenario_language_settings(d, check):
         nodes = d.dump()
         results = [t for t in d.screen_texts(nodes) if t.lower() != "language"]
         shot(d, "settings-search-language")
-        check.ok("Settings search 'language' finds no Language screen", not any("Language" in t or "Translat" in t for t in results), str(results[:10]))
+        check.ok("Settings search 'language' finds Language, no translation rows",
+                 any(t.startswith("Language") for t in results) and not any("Translat" in t for t in results), str(results[:10]))
         ime_off(d)
         back(d, 2)
+    texts = open_language_screen(d)
+    shot(d, "language-list")
+    others = ["Deutsch", "Español", "Italiano", "Nederlands", "العربية", "Português (Brasil)", "한국어", "Українська"]
+    check.ok("Language lists English and Русский only", texts is not None and "English" in texts and "Русский" in texts
+             and not any(o in texts for o in others), str(texts[:16] if texts else None))
+    check.ok("Language has no translation section", texts is not None and not any("Translat" in t for t in texts), "")
+    back(d)
     to_tab(d, "Chats")
 
 
@@ -283,6 +354,65 @@ def walk_english(d, check, tag, channel_id, photo_dm):
     return collected
 
 
+def walk_russian(d, check, tag, channel_id):
+    """Chat list, Settings, a chat with its composer and attach menu: Russian, no English UI words left."""
+    collected = []
+    nodes = wait_any_chat_list(d, timeout=20) or d.dump()
+    to_tab(d, "Чаты")
+    time.sleep(2)
+    nodes = d.dump()
+    chatlist = d.screen_texts(nodes)
+    collected += chatlist
+    shot(d, "lang-%s-chatlist" % tag)
+    check.ok("[%s] chat list in Russian (%s)" % (tag, ", ".join(RUSSIAN["chatlist"])),
+             all(any(t == w or t.startswith(w) for t in chatlist) for w in RUSSIAN["chatlist"]), str(chatlist[:12]))
+    dialogs, _ = dump_dialogs(d)
+    preview = dialogs.get(channel_id, {}).get("preview", "")
+    check.ok("[%s] photo preview says %s" % (tag, RUSSIAN["photo"]), preview.strip() == RUSSIAN["photo"], repr(preview))
+    settings = settings_texts(d, "Настройки")
+    collected += settings
+    shot(d, "lang-%s-settings" % tag)
+    missing = [w for w in RUSSIAN["settings"] if not any(t == w or t.startswith(w + "\n") for t in settings)]
+    check.ok("[%s] Settings in Russian" % tag, not missing, "missing %s in %s" % (missing, settings[:16]))
+    to_tab(d, "Чаты")
+    open_chat(d, channel_id, wait=3)
+    chat = texts_of(d)
+    shot(d, "lang-%s-chat" % tag)
+    check.ok("[%s] composer hint is \"%s\"" % (tag, RUSSIAN["composer"]), RUSSIAN["composer"] in chat, str(chat[-8:]))
+    if a6.tap_desc(d, "Прикрепить медиа") or a6.tap_desc(d, "Attach media"):
+        time.sleep(1.5)
+        attach = texts_of(d)
+        collected += attach
+        shot(d, "lang-%s-attach" % tag)
+        check.ok("[%s] attach menu in Russian" % tag, all(w in attach for w in RUSSIAN["attach"]), str(attach[:12]))
+        back(d)
+    back(d)
+    left = sorted({w for w in ENGLISH_LEFT for t in collected if t == w or t.startswith(w + "\n")})
+    check.ok("[%s] no English UI words left on the walked screens" % tag, not left, str(left))
+    digits = [t for t in collected if ARABIC_DIGITS.search(t)]
+    check.ok("[%s] Latin digits only" % tag, not digits, str(digits[:5]))
+    return collected
+
+
+def russian_members(n):
+    """Telegram's PluralRules_Russian: 1 участник, 2 участника, 5 участников (21 участник, 11 участников)."""
+    if n % 10 == 1 and n % 100 != 11:
+        return "%d участник" % n
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return "%d участника" % n
+    return "%d участников" % n
+
+
+def check_russian_plural(d, check, channel_id, members):
+    """The channel header's member count uses the Russian form for its number."""
+    open_chat(d, channel_id, wait=3)
+    texts = texts_of(d)
+    shot(d, "lang-ru-plural")
+    want = russian_members(members)
+    check.ok("Russian plural in the chat header: \"%s\"" % want, any(want in t for t in texts), str([t for t in texts if "участник" in t][:4]))
+    back(d)
+
+
 def set_app_locale(d, locale):
     d.shell("cmd locale set-app-locales %s --locales %s" % (PKG, locale if locale else "''"), check=False)
     time.sleep(2)
@@ -295,15 +425,19 @@ def app_locale(d):
     return m.group(1).strip() if m else out.strip()
 
 
-def write_language_pref(d, lang):
-    """An older build's Settings → Language choice: mainconfig.xml language=<lang> (debuggable app, run-as)."""
+def write_language_pref(d, lang, chosen=True):
+    """mainconfig.xml (debuggable app, run-as): language=<lang> (None: none) and Relay's relayLanguageChosen (False: none,
+    as an English-only build left it)."""
     d.force_stop()
     path = "shared_prefs/mainconfig.xml"
     xml = d.adb("exec-out", "run-as", PKG, "cat", path, check=False)
     if "<map" not in xml:
         return False
     xml = re.sub(r'\s*<string name="language">[^<]*</string>', "", xml)
-    xml = xml.replace("<map>", '<map>\n    <string name="language">%s</string>' % lang, 1)
+    xml = re.sub(r'\s*<boolean name="relayLanguageChosen" value="[a-z]+" />', "", xml)
+    extra = ('\n    <string name="language">%s</string>' % lang if lang else "") + \
+            ('\n    <boolean name="relayLanguageChosen" value="true" />' if chosen else "")
+    xml = xml.replace("<map>", "<map>" + extra, 1)
     tmp = "/data/local/tmp/relay-p2b-mainconfig.xml"
     with tempfile.NamedTemporaryFile("w", suffix=".xml", delete=False) as f:
         f.write(xml)
@@ -313,13 +447,32 @@ def write_language_pref(d, lang):
     d.shell("chmod 644 %s" % tmp, check=False)
     d.shell("run-as %s cp %s %s" % (PKG, tmp, path), check=False)
     d.shell("rm %s" % tmp, check=False)
-    return lang in d.adb("exec-out", "run-as", PKG, "cat", path, check=False)
+    now = d.adb("exec-out", "run-as", PKG, "cat", path, check=False)
+    return (lang is None or lang in now) and (('relayLanguageChosen' in now) == chosen)
 
 
-def scenario_languages(d, check, channel_id, photo_dm):
+def scenario_languages(d, check, channel_id, photo_dm, members_channel=None):
     scenario_language_settings(d, check)
     walk_english(d, check, "en", channel_id, photo_dm)
-    for locale in ("de-DE", "ar", "ru-RU"):
+    # Settings › Language: Русский and back, live (Telegram's applyLanguage + reloadInterface).
+    if pick_language(d, check, "Русский", russian_now=False):
+        texts = texts_of(d)
+        shot(d, "lang-ru-picked-live")
+        check.ok("[ru picked] the Language screen turns Russian at once", "Язык" in texts and "Русский" in texts, str(texts[:10]))
+        back(d)
+        walk_russian(d, check, "ru-picked", channel_id)
+        if members_channel:
+            check_russian_plural(d, check, members_channel[0], members_channel[1])
+        if pick_language(d, check, "English", russian_now=True):
+            texts = texts_of(d)
+            shot(d, "lang-en-picked-live")
+            check.ok("[en picked] the Language screen turns English at once", "Language" in texts, str(texts[:10]))
+            back(d)
+            walk_english(d, check, "en-picked", channel_id, photo_dm)
+    # Following the device: the choice forgotten, per-app locales (Android 13+) pick Russian, and English for the rest.
+    check.ok("language choice forgotten", write_language_pref(d, None))
+    relaunch_any(d)
+    for locale in ("de-DE", "ar"):
         to_tab(d, "Chats")
         set_app_locale(d, locale)  # while the app is open: Android recreates it, Telegram rebuilds every screen
         check.ok("per-app locale %s set" % locale, locale.split("-")[0] in app_locale(d), app_locale(d))
@@ -333,9 +486,27 @@ def scenario_languages(d, check, channel_id, photo_dm):
         walk_english(d, check, locale, channel_id, photo_dm)
         set_app_locale(d, "")
         relaunch(d)
-        walk_english(d, check, "%s-back" % locale, channel_id, photo_dm)
+    to_tab(d, "Chats")
+    set_app_locale(d, "ru-RU")
+    check.ok("per-app locale ru-RU set", "ru" in app_locale(d), app_locale(d))
+    time.sleep(3)
+    live = texts_of(d)
+    shot(d, "lang-ru-RU-live")
+    check.ok("[ru-RU live] the chat list turns Russian", "Поиск чатов" in live, str(live[:8]))
+    relaunch_any(d)
+    walk_russian(d, check, "ru-RU", channel_id)
+    set_app_locale(d, "")
+    relaunch_any(d)
+    walk_english(d, check, "ru-RU-back", channel_id, photo_dm)
     check.ok("per-app locale cleared", app_locale(d) == "", repr(app_locale(d)))
-    # A language chosen in an older build (mainconfig.xml) is ignored.
+    # An update from an English-only build (polish 2b), which stored language=en at every start: forgotten once.
+    check.ok("language=en without relayLanguageChosen written", write_language_pref(d, "en", chosen=False))
+    set_app_locale(d, "ru-RU")
+    relaunch_any(d)
+    walk_russian(d, check, "update-from-english-only", channel_id)
+    set_app_locale(d, "")
+    relaunch_any(d)
+    # A language Relay doesn't offer, left by an older build: English.
     check.ok("language=de written to the app settings", write_language_pref(d, "de"))
     relaunch(d)
     walk_english(d, check, "pref-de", channel_id, photo_dm)
@@ -611,11 +782,23 @@ def scenario_passcode(d, check):
     check.ok("passcode turned off again", not passcode_left)
 
 
+def members_channel(me):
+    """(id, member count) of the person's first team's Town Square, for the Russian plural check; None if unknown."""
+    try:
+        team = me.call("GET", "/users/me/teams")[0]
+        channel = me.call("GET", "/teams/%s/channels/name/town-square" % team["id"])
+        return channel["id"], int(me.call("GET", "/channels/%s/stats" % channel["id"])["member_count"])
+    except Exception as e:  # noqa: BLE001
+        print("members channel: %s" % e)
+        return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--serial")
     ap.add_argument("--no-install", action="store_true")
     ap.add_argument("--user", default="alice")  # was carol: iOS-only now
+    ap.add_argument("--peer", default="bob", help="the user who posts the probes over REST")
     ap.add_argument("--skip-languages", action="store_true")
     ap.add_argument("--only", help="comma list of: search,languages,dm,attach,gallery,sweep,logout,passcode (login always runs)")
     args = ap.parse_args()
@@ -624,7 +807,8 @@ def main():
     check = r.Check("polish2b")
     password = r.mm_password()
     me = Rest(args.user, password)
-    bob = Rest("bob", password)
+    r.forbid_ios_user(args.peer)
+    bob = Rest(args.peer, password)
     if not args.no_install:
         print(d.install())
 
@@ -657,7 +841,7 @@ def main():
         if want("search"):
             scenario_chat_list_search(d, check)
         if want("languages") and not args.skip_languages:
-            scenario_languages(d, check, dm["id"], photo_dm)
+            scenario_languages(d, check, dm["id"], photo_dm, members_channel(me))
         if want("dm"):
             scenario_dm(d, check, bob, me, dm, posts)
         if want("attach"):

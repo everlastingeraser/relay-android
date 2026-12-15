@@ -69,7 +69,7 @@ public class RelayAppsButton extends View {
         badgeText.setTextSize(dp(11));
         badgeText.setTypeface(AndroidUtilities.bold());
         badgeText.setTextAlign(Paint.Align.CENTER);
-        setContentDescription("Apps");
+        setContentDescription(org.telegram.messenger.LocaleController.getString(R.string.RelayAppsTab));
         setClickable(true);
         setLongClickable(true);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -96,7 +96,7 @@ public class RelayAppsButton extends View {
     public void setBadge(String badge) {
         if (TextUtils.equals(this.badge, badge)) return;
         this.badge = badge;
-        setContentDescription(badge != null ? org.telegram.messenger.LocaleController.formatString(R.string.RelayAppsButtonBadge, badge) : "Apps");
+        setContentDescription(badge != null ? org.telegram.messenger.LocaleController.formatString(R.string.RelayAppsButtonBadge, badge) : org.telegram.messenger.LocaleController.getString(R.string.RelayAppsTab));
         invalidate();
     }
 

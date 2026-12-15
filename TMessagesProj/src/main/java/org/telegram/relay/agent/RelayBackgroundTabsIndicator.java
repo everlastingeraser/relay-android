@@ -17,6 +17,7 @@ import android.widget.TextView;
 
 import org.relaychat.agent.helpers.BackgroundTabs;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -116,7 +117,7 @@ final class RelayBackgroundTabsIndicator {
         ImageView play = icon(c, R.drawable.ic_action_pause);
         p.addView(play, new LinearLayout.LayoutParams(AndroidUtilities.dp(36), AndroidUtilities.dp(36)));
         ImageView close = icon(c, R.drawable.ic_close_white);
-        close.setContentDescription("Stop");
+        close.setContentDescription(LocaleController.getString(R.string.RelayAgentStop));
         close.setOnClickListener(v -> {
             BackgroundTabs t = RelayBackgroundTabs.tabs();
             List<BackgroundTabs.View> views = t != null ? t.views() : null;
@@ -156,15 +157,15 @@ final class RelayBackgroundTabsIndicator {
             String media = one.mediaTitle();
             line = RelayBackgroundTabs.appName(one.owner, one.app) + " · " + (media != null ? media : one.label + " · " + doing(one).toLowerCase());
         } else {
-            line = views.size() + " background tabs" + (playing != null && playing.mediaTitle() != null ? " · " + playing.mediaTitle() : "");
+            line = LocaleController.formatPluralString("RelayBackgroundTabsCount", views.size()) + (playing != null && playing.mediaTitle() != null ? " · " + playing.mediaTitle() : "");
         }
         pillText.setText(line);
-        pill.setContentDescription("Background tabs: " + line);
+        pill.setContentDescription(LocaleController.formatString(R.string.RelayBackgroundTabsA11y, line));
         final BackgroundTabs.View audio = one != null && one.audio ? one : playing;
         if (audio != null) {
             pillPlay.setVisibility(View.VISIBLE);
             pillPlay.setImageResource(audio.playing ? R.drawable.ic_action_pause : R.drawable.ic_action_play);
-            pillPlay.setContentDescription(audio.playing ? "Pause" : "Play");
+            pillPlay.setContentDescription(audio.playing ? LocaleController.getString(R.string.RelayBackgroundPause) : LocaleController.getString(R.string.RelayBackgroundPlay));
             pillPlay.setOnClickListener(v -> RelayBackgroundTabs.toggle(audio));
         } else {
             pillPlay.setVisibility(View.GONE);
@@ -175,15 +176,15 @@ final class RelayBackgroundTabsIndicator {
     static String doing(BackgroundTabs.View v) {
         switch (v.state) {
             case BackgroundTabs.STATE_PLAYING:
-                return "Playing";
+                return LocaleController.getString(R.string.RelayBackgroundPlaying);
             case BackgroundTabs.STATE_PAUSED:
-                return "Paused";
+                return LocaleController.getString(R.string.RelayBackgroundPaused);
             case BackgroundTabs.STATE_NEEDS_PERSON:
-                return "Needs you";
+                return LocaleController.getString(R.string.RelayBackgroundNeedsYou);
             case BackgroundTabs.STATE_LOADING:
-                return "Loading";
+                return LocaleController.getString(R.string.RelayBackgroundLoading);
             default:
-                return v.keepalive ? "Keeping the session" : "Open";
+                return v.keepalive ? LocaleController.getString(R.string.RelayBackgroundKeepingSession) : LocaleController.getString(R.string.RelayBackgroundOpen);
         }
     }
 
@@ -199,7 +200,7 @@ final class RelayBackgroundTabsIndicator {
         root.setTag(LIST_ID);
         root.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(8));
         TextView title = new TextView(a);
-        title.setText("Background tabs");
+        title.setText(LocaleController.getString(R.string.RelayBackgroundTabs));
         title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
         title.setTypeface(AndroidUtilities.bold());
@@ -208,7 +209,7 @@ final class RelayBackgroundTabsIndicator {
         LinearLayout rows = new LinearLayout(a);
         rows.setOrientation(LinearLayout.VERTICAL);
         root.addView(rows);
-        TextView stopAll = button(a, "Stop all", Theme.getColor(Theme.key_text_RedRegular));
+        TextView stopAll = button(a, LocaleController.getString(R.string.RelayAgentStopAll), Theme.getColor(Theme.key_text_RedRegular));
         stopAll.setOnClickListener(v -> {
             RelayBackgroundTabs.stopAll();
             dismissList();
@@ -257,23 +258,23 @@ final class RelayBackgroundTabsIndicator {
             buttons.setOrientation(LinearLayout.HORIZONTAL);
             int blue = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4);
             if (v.audio) {
-                TextView play = button(c, v.playing ? "Pause" : "Play", blue);
+                TextView play = button(c, v.playing ? LocaleController.getString(R.string.RelayBackgroundPause) : LocaleController.getString(R.string.RelayBackgroundPlay), blue);
                 play.setOnClickListener(x -> RelayBackgroundTabs.toggle(v));
                 buttons.addView(play);
             }
-            TextView show = button(c, "Show page", blue);
+            TextView show = button(c, LocaleController.getString(R.string.RelayBackgroundShowPage), blue);
             show.setOnClickListener(x -> {
                 dismissList();
                 RelayBackgroundTabs.showPage(v);
             });
             buttons.addView(show);
-            TextView open = button(c, "Open app", blue);
+            TextView open = button(c, LocaleController.getString(R.string.RelayBackgroundOpenApp), blue);
             open.setOnClickListener(x -> {
                 dismissList();
                 RelayBackgroundTabs.openApp(v);
             });
             buttons.addView(open);
-            TextView stop = button(c, "Stop", Theme.getColor(Theme.key_text_RedRegular));
+            TextView stop = button(c, LocaleController.getString(R.string.RelayAgentStop), Theme.getColor(Theme.key_text_RedRegular));
             stop.setOnClickListener(x -> RelayBackgroundTabs.stop(v));
             buttons.addView(stop);
             row.addView(buttons);

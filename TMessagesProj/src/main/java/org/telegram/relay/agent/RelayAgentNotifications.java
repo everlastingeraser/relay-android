@@ -13,6 +13,7 @@ import androidx.core.app.NotificationManagerCompat;
 
 import org.relaychat.agent.session.KeepAwake;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.LaunchActivity;
 
@@ -52,12 +53,12 @@ final class RelayAgentNotifications {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm.getNotificationChannel(CH_BROWSING) == null) {
-            NotificationChannel ch = new NotificationChannel(CH_BROWSING, "Agent browsing", NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel ch = new NotificationChannel(CH_BROWSING, LocaleController.getString(R.string.RelayAgentChannelBrowsing), NotificationManager.IMPORTANCE_LOW);
             ch.setShowBadge(false);
             nm.createNotificationChannel(ch);
         }
         if (nm.getNotificationChannel(CH_NEEDS_YOU) == null) {
-            NotificationChannel ch = new NotificationChannel(CH_NEEDS_YOU, "Agent needs you", NotificationManager.IMPORTANCE_HIGH);
+            NotificationChannel ch = new NotificationChannel(CH_NEEDS_YOU, LocaleController.getString(R.string.RelayAgentChannelNeedsYou), NotificationManager.IMPORTANCE_HIGH);
             nm.createNotificationChannel(ch);
         }
     }
@@ -68,7 +69,7 @@ final class RelayAgentNotifications {
      */
     static String botName(String bot) {
         String b = org.relaychat.agent.policy.AgentText.clean(bot, 60);
-        return b.isEmpty() ? "Agent" : b;
+        return b.isEmpty() ? LocaleController.getString(R.string.RelayAgentDefaultName) : b;
     }
 
     private static String cleanText(String text) {
@@ -129,7 +130,7 @@ final class RelayAgentNotifications {
         // only while Relay is in the background; going there re-posts it on the high channel.
         boolean alert = needs && ApplicationLoader.mainInterfacePaused;
         String bot = botName(h.bot);
-        String host = !cleanHost(h.host).isEmpty() ? cleanHost(h.host) : "a page";
+        String host = !cleanHost(h.host).isEmpty() ? cleanHost(h.host) : LocaleController.getString(R.string.RelayAgentAPage);
         NotificationCompat.Builder b = new NotificationCompat.Builder(c, alert ? CH_NEEDS_YOU : CH_BROWSING)
                 .setSmallIcon(R.drawable.notification)
                 .setOngoing(true)
@@ -141,10 +142,10 @@ final class RelayAgentNotifications {
             // Parallel tasks: one line per task ("Vitalik · flights — github.com — working"); Stop is Stop all.
             NotificationCompat.InboxStyle inbox = new NotificationCompat.InboxStyle();
             for (String line : h.lines) inbox.addLine(cleanText(line));
-            String title = !h.title.isEmpty() ? cleanText(h.title) : h.lines.size() + " agent tasks are browsing"; // lines.size() > 1 here
+            String title = !h.title.isEmpty() ? cleanText(h.title) : LocaleController.formatPluralString("RelayAgentTasksBrowsing", h.lines.size()); // lines.size() > 1 here
             inbox.setBigContentTitle(title);
             b.setContentTitle(title)
-                    .setContentText(needs ? (!cleanText(h.message).isEmpty() ? cleanText(h.message) : "Tap to see the tasks") : "Tap to watch")
+                    .setContentText(needs ? (!cleanText(h.message).isEmpty() ? cleanText(h.message) : LocaleController.getString(R.string.RelayAgentTapToSeeTasks)) : LocaleController.getString(R.string.RelayAgentTapToWatch))
                     .setStyle(inbox)
                     .setOnlyAlertOnce(!alert)
                     .setCategory(needs ? NotificationCompat.CATEGORY_REMINDER : NotificationCompat.CATEGORY_PROGRESS)
@@ -152,15 +153,15 @@ final class RelayAgentNotifications {
             if (needs) {
                 b.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                         .setPublicVersion(new NotificationCompat.Builder(c, CH_NEEDS_YOU).setSmallIcon(R.drawable.notification)
-                                .setContentTitle("An agent needs you").build());
-                if (h.declinable) b.addAction(0, "I can't", serviceIntent(c, RelayAgentService.ACTION_CANT, 2));
+                                .setContentTitle(LocaleController.getString(R.string.RelayAgentAnAgentNeedsYou)).build());
+                if (h.declinable) b.addAction(0, LocaleController.getString(R.string.RelayAgentICant), serviceIntent(c, RelayAgentService.ACTION_CANT, 2));
             }
-            b.addAction(0, "Stop all", serviceIntent(c, RelayAgentService.ACTION_STOP, 1));
+            b.addAction(0, LocaleController.getString(R.string.RelayAgentStopAll), serviceIntent(c, RelayAgentService.ACTION_STOP, 1));
             return b.build();
         }
         if (needs) {
-            String message = !cleanText(h.message).isEmpty() ? cleanText(h.message) : bot + " needs you on " + host;
-            b.setContentTitle(bot + " needs you")
+            String message = !cleanText(h.message).isEmpty() ? cleanText(h.message) : LocaleController.formatString(R.string.RelayAgentNeedsYouOn, bot, host);
+            b.setContentTitle(LocaleController.formatString(R.string.RelayAgentNeedsYou, bot))
                     .setContentText(message)
                     .setStyle(new NotificationCompat.BigTextStyle().bigText(message))
                     .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -168,17 +169,17 @@ final class RelayAgentNotifications {
                     .setOnlyAlertOnce(!alert)
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                     .setPublicVersion(new NotificationCompat.Builder(c, CH_NEEDS_YOU).setSmallIcon(R.drawable.notification)
-                            .setContentTitle("An agent needs you").build());
-            if (h.declinable) b.addAction(0, "I can't", serviceIntent(c, RelayAgentService.ACTION_CANT, 2));
-            b.addAction(0, "Stop", serviceIntent(c, RelayAgentService.ACTION_STOP, 1));
+                            .setContentTitle(LocaleController.getString(R.string.RelayAgentAnAgentNeedsYou)).build());
+            if (h.declinable) b.addAction(0, LocaleController.getString(R.string.RelayAgentICant), serviceIntent(c, RelayAgentService.ACTION_CANT, 2));
+            b.addAction(0, LocaleController.getString(R.string.RelayAgentStop), serviceIntent(c, RelayAgentService.ACTION_STOP, 1));
         } else {
             // D2: always "<bot> is browsing <host>" with Stop.
-            b.setContentTitle(bot + " is browsing " + host)
-                    .setContentText("Tap to watch")
+            b.setContentTitle(LocaleController.formatString(R.string.RelayAgentIsBrowsing, bot, host))
+                    .setContentText(LocaleController.getString(R.string.RelayAgentTapToWatch))
                     .setOnlyAlertOnce(true)
                     .setCategory(NotificationCompat.CATEGORY_PROGRESS)
                     .setPriority(NotificationCompat.PRIORITY_LOW)
-                    .addAction(0, "Stop", serviceIntent(c, RelayAgentService.ACTION_STOP, 1));
+                    .addAction(0, LocaleController.getString(R.string.RelayAgentStop), serviceIntent(c, RelayAgentService.ACTION_STOP, 1));
         }
         return b.build();
     }
@@ -214,7 +215,7 @@ final class RelayAgentNotifications {
         Context c = context();
         bot = botName(bot);
         message = cleanText(message);
-        post(ID_NEEDS_YOU_PLAIN, plain(c, CH_NEEDS_YOU, bot + " needs you", !message.isEmpty() ? message : "Open Relay to finish on the page.")
+        post(ID_NEEDS_YOU_PLAIN, plain(c, CH_NEEDS_YOU, LocaleController.formatString(R.string.RelayAgentNeedsYou, bot), !message.isEmpty() ? message : LocaleController.getString(R.string.RelayAgentOpenToFinish))
                 .setContentIntent(watchIntent(c, account, "request", task)).setCategory(NotificationCompat.CATEGORY_REMINDER).build());
     }
 
@@ -223,8 +224,7 @@ final class RelayAgentNotifications {
         Context c = context();
         bot = botName(bot);
         host = cleanHost(host);
-        post(ID_PAUSED, plain(c, CH_BROWSING, bot + " paused", "Relay is in the background, so the task on " + (host.isEmpty() ? "the page" : host)
-                + " is paused. Open Relay to let it continue.").setContentIntent(watchIntent(c, account, "open")).build());
+        post(ID_PAUSED, plain(c, CH_BROWSING, LocaleController.formatString(R.string.RelayAgentPaused, bot), LocaleController.formatString(R.string.RelayAgentPausedText, host.isEmpty() ? LocaleController.getString(R.string.RelayAgentThePage) : host)).setContentIntent(watchIntent(c, account, "open")).build());
     }
 
     /**
@@ -236,8 +236,7 @@ final class RelayAgentNotifications {
         bot = botName(bot);
         cancel(ID_PAUSED);
         cancel(ID_STOPPED);
-        post(ID_CLOUD, plain(c, CH_BROWSING, bot + " continues in the cloud: " + sites, "Relay is in the background, so " + bot
-                + " goes on in your cloud browser. Open Relay to watch it, bring it back or stop it.")
+        post(ID_CLOUD, plain(c, CH_BROWSING, LocaleController.formatString(R.string.RelayAgentContinuesInCloud, bot, sites), LocaleController.formatString(R.string.RelayAgentContinuesInCloudText, bot))
                 .setContentIntent(watchIntent(c, account, "open")).setTimeoutAfter(60 * 60_000L).build());
     }
 
@@ -250,8 +249,7 @@ final class RelayAgentNotifications {
         Context c = context();
         bot = botName(bot);
         host = cleanHost(host);
-        post(ID_STOPPED, plain(c, CH_BROWSING, bot + " stopped browsing", "Nothing happened on " + (host.isEmpty() ? "the page" : host)
-                + " for 3 minutes, so the phone may sleep again.").setContentIntent(watchIntent(c, account, "open")).setTimeoutAfter(30 * 60_000L).build());
+        post(ID_STOPPED, plain(c, CH_BROWSING, LocaleController.formatString(R.string.RelayAgentStoppedBrowsing, bot), LocaleController.formatString(R.string.RelayAgentStoppedBrowsingText, host.isEmpty() ? LocaleController.getString(R.string.RelayAgentThePage) : host)).setContentIntent(watchIntent(c, account, "open")).setTimeoutAfter(30 * 60_000L).build());
     }
 
     /** §5.6: a code card waits while Relay is in the background. */
@@ -259,7 +257,7 @@ final class RelayAgentNotifications {
         Context c = context();
         bot = botName(bot);
         host = cleanHost(host);
-        post(ID_EVAL, plain(c, CH_NEEDS_YOU, bot + " wants to run code on " + (host == null || host.isEmpty() ? "a page" : host), "Open Relay to review it.")
+        post(ID_EVAL, plain(c, CH_NEEDS_YOU, LocaleController.formatString(R.string.RelayAgentWantsCode, bot, host == null || host.isEmpty() ? LocaleController.getString(R.string.RelayAgentAPage) : host), LocaleController.getString(R.string.RelayAgentOpenToReview))
                 .setContentIntent(watchIntent(c, account, "card")).setPriority(NotificationCompat.PRIORITY_HIGH).build());
     }
 
@@ -272,8 +270,8 @@ final class RelayAgentNotifications {
         Context c = context();
         bot = botName(bot);
         host = cleanHost(host);
-        post(ID_CONSENT, plain(c, CH_NEEDS_YOU, bot + " wants to use your browser", (host == null || host.isEmpty() ? "" : "It wants to open " + host + ". ")
-                + "Open Relay to allow or not.")
+        post(ID_CONSENT, plain(c, CH_NEEDS_YOU, LocaleController.formatString(R.string.RelayAgentWantsBrowser, bot), (host == null || host.isEmpty() ? "" : LocaleController.formatString(R.string.RelayAgentWantsToOpen, host) + " ")
+                + LocaleController.getString(R.string.RelayAgentOpenToAllow))
                 .setContentIntent(watchIntent(c, account, "card")).setPriority(NotificationCompat.PRIORITY_HIGH).build());
     }
 
@@ -292,7 +290,7 @@ final class RelayAgentNotifications {
         bot = botName(bot);
         int id = headsUpId(account, task);
         HEADS_UP.add(id);
-        post(id, plain(c, CH_NEEDS_YOU, bot + " needs you", cleanText(message))
+        post(id, plain(c, CH_NEEDS_YOU, LocaleController.formatString(R.string.RelayAgentNeedsYou, bot), cleanText(message))
                 .setContentIntent(watchIntent(c, account, "request", task)).setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_REMINDER).build());
     }
