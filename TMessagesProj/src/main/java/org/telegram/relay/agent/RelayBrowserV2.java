@@ -61,6 +61,8 @@ public final class RelayBrowserV2 {
             session.preferredLanguages = systemLanguages();
             // The agent's words follow Telegram's language (Settings › Language), as on iOS since rc-1.
             session.appLanguage = RelayBrowserV2::appLanguage;
+            // The progress block's own words too (CHAT-024: «✓ 1 step · 36 s» in the Russian app).
+            org.telegram.relay.mattermost.agents.AgentProgressBlock.uiLanguage = () -> appLanguage().code;
             session.restoreLanguage(AgentLanguage.fromCode(prefs().getString(KEY_LANGUAGE, null)));
             session.languageMemory = new AgentSession.LanguageMemory() {
                 @Override

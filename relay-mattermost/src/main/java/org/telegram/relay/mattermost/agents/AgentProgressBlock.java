@@ -20,6 +20,14 @@ import org.telegram.relay.mattermost.text.TextEntity;
  * <p>Port of iOS {@code MattermostSyncCore.AgentProgressBlock}. Pure Java: unit-tested in relay-mattermost.
  */
 public final class AgentProgressBlock {
+    /** The app's interface language ("ru" / "en"), read when a block is parsed; null: the post's {@code lang}. */
+    public interface UiLanguage {
+        String get();
+    }
+
+    /** Set by the app (Relay: LocaleController's language); unset in tests. */
+    public static volatile UiLanguage uiLanguage;
+
     public static final String PROPS_KEY = "relay_progress";
     static final int MAX_STEPS = 200;
     static final int MAX_REASONING = 40;
@@ -147,7 +155,11 @@ public final class AgentProgressBlock {
         if ("done".equals(state) || "failed".equals(state) || "stopped".equals(state)) {
             props.state = state;
         }
-        props.lang = "ru".equals(string(object, "lang", 8)) ? "ru" : "en";
+        // The block's own words (the summary, «Работаю…») follow the app's language when the app sets it, as iOS's
+        // RelayProgressProps.uiLanguage (pipeline CHAT-001, rc-1 QA CHAT-024); the bot's step texts stay as written.
+        UiLanguage ui = uiLanguage;
+        String app = ui != null ? ui.get() : null;
+        props.lang = app != null ? ("ru".equals(app) ? "ru" : "en") : ("ru".equals(string(object, "lang", 8)) ? "ru" : "en");
         props.removeAfterAnswer = "remove".equals(string(object, "after", 16));
         Double started = number(object, "started");
         props.started = started != null ? started.longValue() : 0;

@@ -32,6 +32,23 @@ public class AgentProgressBlockTest {
     }
 
     @Test
+    public void theBlocksOwnWordsFollowTheAppsLanguage() {
+        // rc-1 QA CHAT-024: a Russian app showed «✓ 1 step · 36 s» for an English conversation (iOS follows Telegram).
+        try {
+            AgentProgressBlock.uiLanguage = () -> "en";
+            assertEquals("en", AgentProgressBlock.parse(sample("done", "collapse", false)).lang);
+            AgentProgressBlock.uiLanguage = () -> "ru";
+            JsonObject english = sample("done", "collapse", false);
+            english.addProperty("lang", "en");
+            assertEquals("ru", AgentProgressBlock.parse(english).lang);
+            AgentProgressBlock.uiLanguage = null;
+            assertEquals("without the app's language, the post's", "en", AgentProgressBlock.parse(english).lang);
+        } finally {
+            AgentProgressBlock.uiLanguage = null;
+        }
+    }
+
+    @Test
     public void parsesObjectAndString() {
         AgentProgressBlock.Props props = AgentProgressBlock.parse(sample("running", "collapse", false));
         assertNotNull(props);
