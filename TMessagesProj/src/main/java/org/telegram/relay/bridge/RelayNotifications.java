@@ -245,16 +245,20 @@ public final class RelayNotifications {
             }
             Map<String, String> props = new HashMap<>(memberProps(account, channelId));
             String markUnread = muted ? "mention" : "all";
-            if (markUnread.equals(props.get("mark_unread"))) {
-                return new TLRPC.TL_boolTrue();
+            // A mute for a time (not «forever», which Telegram writes as Integer.MAX_VALUE): Mattermost has none, so the
+            // local mute keeps its end and the Relay plugin unmutes the server then (docs/relay-agent-control.md,
+            // decision 11). An unmute or a mute for good clears it.
+            boolean timed = muted && isTimed(r.settings.mute_until, now);
+            if (!markUnread.equals(props.get("mark_unread"))) {
+                Map<String, String> patch = new HashMap<>();
+                patch.put("mark_unread", markUnread);
+                account.client.updateChannelNotifyProps(channelId, patch);
+                props.put("mark_unread", markUnread);
+                channelProps.put(account.account + ":" + channelId, props);
+                path.directory.invalidate();
             }
-            Map<String, String> patch = new HashMap<>();
-            patch.put("mark_unread", markUnread);
-            account.client.updateChannelNotifyProps(channelId, patch);
-            props.put("mark_unread", markUnread);
-            channelProps.put(account.account + ":" + channelId, props);
-            path.directory.invalidate();
-            RelayConfig.log(TAG, "channel " + channelId + " " + (muted ? "muted" : "unmuted"));
+            RelayConfig.log(TAG, "channel " + channelId + " " + (muted ? (timed ? "muted until " + r.settings.mute_until : "muted") : "unmuted"));
+            registerMuteEnd(account, channelId, timed ? r.settings.mute_until * 1000L : 0);
             return new TLRPC.TL_boolTrue();
         }
         if (r.peer instanceof TLRPC.TL_inputNotifyUsers || r.peer instanceof TLRPC.TL_inputNotifyChats) {
@@ -275,6 +279,48 @@ public final class RelayNotifications {
             account.rememberUser(me);
         }
         return new TLRPC.TL_boolTrue();
+    }
+
+    /** A mute until a time, not for good (Telegram writes «forever» as Integer.MAX_VALUE; over a year is for good too). */
+    static boolean isTimed(int muteUntil, int now) {
+        return muteUntil > now && muteUntil < Integer.MAX_VALUE - 1 && muteUntil - (long) now < 366L * 86400;
+    }
+
+    /**
+     * {@code PUT /plugins/org.relaychat.browser/v2/mute-until {channel_id, until}} (plugin 0.19.0): the plugin's sweep
+     * sets the member back to {@code mark_unread=all} at {@code untilMs}; 0 clears it. A server without the plugin
+     * answers 404 and nothing else changes. Best effort (bridge thread).
+     */
+    static void registerMuteEnd(RelayAccount account, String channelId, long untilMs) {
+        try {
+            com.google.gson.JsonObject body = new com.google.gson.JsonObject();
+            body.addProperty("channel_id", channelId);
+            body.addProperty("until", untilMs);
+            org.telegram.relay.mattermost.MattermostClient.PluginResponse r = account.client.pluginRaw("PUT", "org.relaychat.browser", "v2/mute-until",
+                    body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8), 10_000);
+            RelayConfig.log(TAG, "mute-until " + channelId + " " + untilMs + ": " + r.statusCode);
+        } catch (Throwable t) {
+            RelayConfig.log(TAG, "mute-until " + channelId + ": " + t.getMessage());
+        }
+    }
+
+    /**
+     * The end of a muted chat as the client should keep it: this device's own timed mute while it runs (the server
+     * only says «muted»), else for good. Any thread.
+     */
+    static int muteUntilKept(int accountNum, long dialogId) {
+        if (accountNum < 0 || dialogId == 0) {
+            return Integer.MAX_VALUE;
+        }
+        try {
+            SharedPreferences prefs = MessagesController.getNotificationsSettings(accountNum);
+            int until = prefs.getInt("notifyuntil_" + dialogId, 0);
+            if (prefs.getInt("notify2_" + dialogId, -1) == 3 && isTimed(until, RelayStubs.now(accountNum))) {
+                return until;
+            }
+        } catch (Throwable ignore) {
+        }
+        return Integer.MAX_VALUE;
     }
 
     private static TLObject getNotifySettings(RelayAccount account, TL_account.getNotifySettings r) throws Exception {
@@ -328,7 +374,7 @@ public final class RelayNotifications {
             TLRPC.TL_peerNotifySettings s = new TLRPC.TL_peerNotifySettings();
             s.flags |= TLObject.FLAG_0 | TLObject.FLAG_2;
             s.show_previews = true;
-            s.mute_until = muted ? Integer.MAX_VALUE : 0;
+            s.mute_until = muted ? muteUntilKept(account.account, org.telegram.messenger.DialogObject.getPeerDialogId(peer.peer)) : 0;
             u.notify_settings = s;
             ArrayList<TLRPC.Update> list = new ArrayList<>();
             list.add(u);
