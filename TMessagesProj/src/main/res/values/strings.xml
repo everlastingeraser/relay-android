@@ -12035,4 +12035,19 @@
     <string name="RelayBrowsingHistoryCleared">Browsing history cleared. Bots no longer see the pages you visited.</string>
     <string name="RelayBotBannersWhileBrowsing">Bot banners while browsing</string>
     <string name="RelayBotBannersWhileBrowsingInfo">Banners for a bot\'s messages while you\'re in Relay\'s browser</string>
+    <!-- Relay: Mattermost system posts in the app's language (RelaySystemPosts; English keeps the server's text) -->
+    <string name="RelaySysJoinChannel">%1$s joined the channel.</string>
+    <string name="RelaySysLeaveChannel">%1$s left the channel.</string>
+    <string name="RelaySysAddToChannel">%1$s added to the channel by %2$s.</string>
+    <string name="RelaySysRemoveFromChannel">%1$s was removed from the channel.</string>
+    <string name="RelaySysJoinTeam">%1$s joined the team.</string>
+    <string name="RelaySysLeaveTeam">%1$s left the team.</string>
+    <string name="RelaySysAddToTeam">%1$s added to the team by %2$s.</string>
+    <string name="RelaySysHeaderChange">%1$s updated the channel header to: %2$s</string>
+    <string name="RelaySysHeaderRemoved">%1$s removed the channel header.</string>
+    <string name="RelaySysPurposeChange">%1$s updated the channel purpose to: %2$s</string>
+    <string name="RelaySysPurposeRemoved">%1$s removed the channel purpose.</string>
+    <string name="RelaySysDisplayNameChange">%1$s updated the channel display name to: %2$s</string>
+    <string name="RelaySysChannelArchived">%1$s archived the channel.</string>
+    <string name="RelaySysChannelRestored">%1$s unarchived the channel.</string>
 </resources>
