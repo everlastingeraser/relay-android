@@ -327,6 +327,16 @@
             </intent-filter>
         </activity>
         <activity
+            android:name="org.telegram.relay.home.RelayHomeWidgetConfigActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustPan"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
+            </intent-filter>
+        </activity>
+        <activity
             android:name="org.telegram.ui.ContactsWidgetConfigActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode"
             android:hardwareAccelerated="true"
@@ -631,6 +641,23 @@
             android:authorities="${applicationId}.call_sound_provider"
             android:name=".voip.CallNotificationSoundProvider"
             android:exported="true"/>
+
+        <!-- Relay: Home Screen widgets that bots build (docs/relay/HOME-WIDGETS.md). -->
+        <receiver
+            android:name="org.telegram.relay.home.RelayHomeWidgetProvider"
+            android:exported="false"
+            android:label="@string/RelayHomeWidgetLabel">
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/relay_home_widget_info" />
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name="org.telegram.relay.home.RelayHomeJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <receiver android:name=".ChatsWidgetProvider" android:exported="false">
             <meta-data android:name="android.appwidget.provider"

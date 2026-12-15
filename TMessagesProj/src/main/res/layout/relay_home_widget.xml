@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A Home Screen widget of a home card (docs/relay/HOME-WIDGETS.md): the visual and title, the template's body, and the
+     «Updated at 14:05» footer with ↻. The body is added per template (relay_home_body_*). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/relay_home_widget_bg"
+    android:clipToOutline="true"
+    android:theme="@style/Theme.TMessages.AppWidget">
+
+    <LinearLayout
+        android:id="@+id/relay_home_frame"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="8dp">
+
+        <LinearLayout
+            android:id="@+id/relay_home_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/relay_home_visual"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/relay_home_visual_bg_accent"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/relay_home_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:singleLine="true"
+                android:textColor="@color/relay_home_secondary"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/relay_home_body"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="4dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:id="@+id/relay_home_footer"
+            android:layout_width="match_parent"
+            android:layout_height="24dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/relay_home_stamp"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="@color/relay_home_secondary"
+                android:textSize="12sp" />
+
+            <!-- The same stamp past stale_after (a colour cannot be set from a resource below API 31). -->
+            <TextView
+                android:id="@+id/relay_home_stamp_stale"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#FF9500"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/relay_home_refresh"
+                android:layout_width="28dp"
+                android:layout_height="24dp"
+                android:paddingStart="6dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="2dp"
+                android:paddingBottom="2dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/relay_home_refresh" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

@@ -316,6 +316,7 @@ public class PasscodeActivity extends BaseFragment implements NotificationCenter
                                     SharedConfig.passcodeHash = "";
                                     SharedConfig.appLocked = false;
                                     SharedConfig.saveConfig();
+                                    if (org.telegram.relay.RelayConfig.ENABLED) org.telegram.relay.home.RelayHome.onLockChanged("passcode off"); // Relay: widgets
                                     getMediaDataController().buildShortcuts();
                                     int count = listView.getChildCount();
                                     for (int a = 0; a < count; a++) {

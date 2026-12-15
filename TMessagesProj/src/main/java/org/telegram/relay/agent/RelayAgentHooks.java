@@ -391,6 +391,11 @@ public final class RelayAgentHooks {
         }
         RelayAgentWatch.resumed();
         try {
+            org.telegram.relay.home.RelayHomeUi.resumed(); // a Home Screen widget's tap waiting for the passcode
+        } catch (Throwable t) {
+            Log.e(TAG, "home widget tap", t);
+        }
+        try {
             // Background tabs: their pages on this activity's root, the capsule while any lives.
             RelayBackgroundTabs.resumed();
         } catch (Throwable t) {

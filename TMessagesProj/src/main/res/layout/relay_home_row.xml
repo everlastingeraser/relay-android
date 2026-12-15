@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A list row (label, value, state dot), or a progress step (✓/• and the step). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:minHeight="22dp"
+    android:orientation="horizontal">
+
+    <ImageView
+        android:id="@+id/relay_home_row_dot"
+        android:layout_width="8dp"
+        android:layout_height="8dp"
+        android:layout_marginEnd="6dp"
+        android:src="@drawable/relay_home_dot_accent" />
+
+    <TextView
+        android:id="@+id/relay_home_row_mark"
+        android:layout_width="18dp"
+        android:layout_height="wrap_content"
+        android:textColor="@color/relay_home_secondary"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/relay_home_row_label"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:textColor="@color/relay_home_text"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/relay_home_row_value"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:maxWidth="120dp"
+        android:singleLine="true"
+        android:textColor="@color/relay_home_text"
+        android:textSize="14sp" />
+</LinearLayout>

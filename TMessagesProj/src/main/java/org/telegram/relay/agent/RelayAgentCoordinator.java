@@ -253,6 +253,8 @@ public final class RelayAgentCoordinator {
         if (c != null) {
             if (org.telegram.relay.hub.RelayHub.EVENT.equals(event.event)) {
                 org.telegram.relay.hub.RelayHub.onEvent(account, event.data); // nav §5.5: hub_changed
+            } else if (org.relaychat.agent.home.HomeStore.EVENT.equals(event.event)) {
+                org.telegram.relay.home.RelayHome.onEvent(account, event.data); // Home Screen widgets: home_changed
             } else if (APP_CHANGED_EVENT.equals(event.event)) {
                 // A hint (B4): the new head is fetched at once, the open app reloads, then a pull brings the list in step.
                 c.apps.onEvent(event.data);
@@ -276,6 +278,7 @@ public final class RelayAgentCoordinator {
             // iOS's hello pulls the apps (the outbox and the pull may stay on onConnected, §8.1).
             c.apps.pullSoon(resumed ? "connected (resumed)" : "connected");
             org.telegram.relay.hub.RelayHub.onConnected(account);
+            org.telegram.relay.home.RelayHome.onConnected(account); // Home Screen widgets: the list (if_rev)
             // Presence only when Relay is in front and this is the selected account (§8.1): PresencePolicy decides.
             c.agent.presence.onConnected();
         }
@@ -289,6 +292,7 @@ public final class RelayAgentCoordinator {
         if (c != null) {
             c.apps.pullSoon("foreground");
             org.telegram.relay.hub.RelayHub.onConnected(c.account);
+            org.telegram.relay.home.RelayHome.onConnected(c.account); // Home Screen widgets: the list (if_rev)
             // After onResume returns: mainInterfacePaused is cleared at its end (presence needs it, §8.1).
             RelayMain.post(new Runnable() {
                 @Override

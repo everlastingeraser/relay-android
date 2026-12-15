@@ -1136,6 +1136,7 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
             SharedConfig.appLocked = false;
         }
         SharedConfig.saveConfig();
+        if (isAppLock() && org.telegram.relay.RelayConfig.ENABLED) org.telegram.relay.home.RelayHome.onLockChanged("unlocked"); // Relay: widgets show values again
         if (isAppLock()) {
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetPasscode);
         }
