@@ -55,7 +55,7 @@ public final class RelayHomeChatButton {
      */
     public static String currentTitle(TL_keyboard.KeyboardButtonProto button) {
         final TL_keyboard.TL_inlineButtonTypeUrl url = org.telegram.messenger.utils.tlutils.TLKeyboardHelper.getType(button, TL_keyboard.TL_inlineButtonTypeUrl.class);
-        if (url == null || url.url == null || !isHomeLink(url.url)) return null;
+        if (url == null || url.url == null || !url.url.startsWith("relay://home/add") || !isHomeLink(url.url)) return null;
         return RelayHomeStrings.current().addToHome();
     }
 
