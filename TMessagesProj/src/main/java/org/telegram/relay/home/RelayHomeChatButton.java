@@ -49,6 +49,16 @@ public final class RelayHomeChatButton {
         }
     }
 
+    /**
+     * The Home button's title in the app's current language, or null for any other button: the stored text is the
+     * language of the moment the post was converted (rc-2 HOME-001).
+     */
+    public static String currentTitle(TL_keyboard.KeyboardButtonProto button) {
+        final TL_keyboard.TL_inlineButtonTypeUrl url = org.telegram.messenger.utils.tlutils.TLKeyboardHelper.getType(button, TL_keyboard.TL_inlineButtonTypeUrl.class);
+        if (url == null || url.url == null || !isHomeLink(url.url)) return null;
+        return RelayHomeStrings.current().addToHome();
+    }
+
     /** {@code ChatActivity.didPressBotButton}: a Home button's URL ({@code relay://home/add?bot=&slug=}). */
     public static boolean isHomeLink(String url) {
         return HomeWidgetRules.parseAdd(url) != null;

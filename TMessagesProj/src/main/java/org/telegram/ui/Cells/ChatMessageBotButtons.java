@@ -174,6 +174,14 @@ class ChatMessageBotButtons {
                     } else {
                         buttonText = inlineButton.getText();
                     }
+                    // MATTERMOST: Relay's «На экран «Домой»» is worded in the app's language when drawn, so a language
+                    // switch reaches posts stored before it (rc-2 HOME-001).
+                    if (org.telegram.relay.RelayConfig.ENABLED) {
+                        final String relayHomeTitle = org.telegram.relay.home.RelayHomeChatButton.currentTitle(botButton.button);
+                        if (relayHomeTitle != null) {
+                            buttonText = relayHomeTitle;
+                        }
+                    }
 
                     if (inlineButton instanceof BotInlineKeyboard.ButtonCustom) {
                         if (((BotInlineKeyboard.ButtonCustom) inlineButton).id == BotInlineKeyboard.ButtonCustom.OPEN_MESSAGE_THREAD) {
