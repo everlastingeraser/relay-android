@@ -148,6 +148,7 @@ final class RelayHomeWidgetViews {
         rv.setTextViewTextSize(stampView, TypedValue.COMPLEX_UNIT_SP, small ? 11 : 12);
         rv.setViewVisibility(R.id.relay_home_refresh, small || m.refresh == null ? View.GONE : View.VISIBLE);
         if (m.refresh != null) rv.setOnClickPendingIntent(R.id.relay_home_refresh, m.refresh);
+        rv.setContentDescription(R.id.relay_home_refresh, m.strings != null ? m.strings.s("Обновить", "Refresh") : "Refresh"); // TalkBack (HOME-007)
         String spoken = c.spoken() + (stamp != null ? ", " + stamp.text : "");
         rv.setContentDescription(android.R.id.background, spoken);
         rv.setTextViewTextSize(R.id.relay_home_title, TypedValue.COMPLEX_UNIT_SP, large ? 14 : 13);
